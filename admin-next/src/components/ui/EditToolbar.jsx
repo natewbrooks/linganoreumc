@@ -1,4 +1,6 @@
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { useDialog } from '@/contexts/DialogContext';
 import { FaArrowLeft, FaUndo, FaRedo } from 'react-icons/fa';
 export default function EditToolbar({
 	kind,
@@ -9,12 +11,21 @@ export default function EditToolbar({
 	onSave,
 	saveLabel = 'Update',
 }) {
+	const router = useRouter();
+	const { confirmAction } = useDialog();
 	return (
 		<div className='grid grid-cols-2 sm:grid-cols-[1fr_auto_1fr] items-center gap-3 mb-4'>
 			<div className='justify-self-start row-start-2 sm:row-start-1'>
 				{kind && (
 					<Link
 						href={`/${kind.toLowerCase()}s`}
+						onNavigate={async (event) => {
+							if (!dirty && !saving) return;
+							event.preventDefault();
+							if (saving) return;
+							if (await confirmAction('You have unsaved changes, are you sure you want to discard them?'))
+								router.push(`/${kind.toLowerCase()}s`);
+						}}
 						className='inline-block bg-red text-bkg px-3 py-1 clickable-r-skew'>
 						<span className='flex items-center gap-2 skew-l'>
 							<FaArrowLeft aria-hidden='true' />

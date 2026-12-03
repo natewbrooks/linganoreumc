@@ -31,6 +31,15 @@ export default function DateTimeFields({ dateTimeData, setDateTimeData }) {
 					key={entry.eventDateID || dateIndex}
 					className='border-l-4 border-red pl-3 space-y-3'>
 					<legend className='font-semibold'>Date {dateIndex + 1}</legend>
+					<label className='flex items-center gap-2 text-sm'>
+						<input
+							type='checkbox'
+							className='size-5 accent-red'
+							checked={Boolean(entry.isCancelled)}
+							onChange={(event) => updateDate(dateIndex, { isCancelled: event.target.checked })}
+						/>
+						Mark this date canceled
+					</label>
 					<div className='flex flex-wrap items-end gap-3'>
 						<label className='flex flex-col gap-1 text-sm'>
 							Date
@@ -52,15 +61,6 @@ export default function DateTimeFields({ dateTimeData, setDateTimeData }) {
 							Remove date
 						</RemoveButton>
 					</div>
-					<label className='flex items-center gap-2 text-sm'>
-						<input
-							type='checkbox'
-							className='size-5 accent-red'
-							checked={Boolean(entry.isCancelled)}
-							onChange={(event) => updateDate(dateIndex, { isCancelled: event.target.checked })}
-						/>
-						Mark this date canceled
-					</label>
 					{entry.times.map((time, timeIndex) => (
 						<div key={timeIndex} className='flex flex-wrap items-end gap-3'>
 							<TimeInput

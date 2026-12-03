@@ -25,12 +25,15 @@ function EventItem({ event, eventDates }) {
 	if (error) {
 		return <LoadError label='event times' />;
 	}
+	const loadingTimes = eventDates.some((date) => !timesMap[date.id]);
 
 	return (
 		<Link href={`/events/${event.id}`} className='entry-content font-dm clickable'>
 			{/* Date/Time row */}
-			<div className='entry-meta text-xs text-darkred bg-accent px-4 py-0.5 w-fit -skew-x-[30deg] relative flex items-center space-x-2'>
-				{eventDates.map((dateObj, idx) => {
+			<div
+				aria-busy={loadingTimes}
+				className={`entry-meta text-xs text-darkred px-4 py-0.5 -skew-x-[30deg] relative flex items-center space-x-2 ${loadingTimes ? 'w-44 bg-darkred/10 motion-safe:animate-pulse' : 'w-max bg-accent'}`}>
+				{!loadingTimes && eventDates.map((dateObj, idx) => {
 					const times = timesMap[dateObj.id] || [];
 					if (!times.length) return null;
 
@@ -48,7 +51,7 @@ function EventItem({ event, eventDates }) {
 							<span className={`skew-x-[30deg] whitespace-nowrap`}>
 								{idx > 0 && <span className='pr-2'>|</span>}
 								<span className={` ${dateObj.isCancelled ? 'line-through' : ''}`}>
-									{date} <span className={`hidden md:inline-block `}>@ {timesString}</span>
+									{date} <span>@ {timesString}</span>
 								</span>
 							</span>
 						</React.Fragment>

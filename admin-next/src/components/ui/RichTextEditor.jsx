@@ -11,7 +11,7 @@ import TextAlign from '@tiptap/extension-text-align';
 import { FaLink, FaAlignCenter, FaAlignLeft } from 'react-icons/fa';
 import { MdFormatListBulleted, MdFormatListNumbered } from 'react-icons/md';
 
-const RichTextEditor = ({ value, onChange, title }) => {
+const RichTextEditor = ({ value, onChange, title, initialHeight = 400 }) => {
 	const editor = useEditor({
 		extensions: [
 			StarterKit.configure({
@@ -194,7 +194,8 @@ const RichTextEditor = ({ value, onChange, title }) => {
 
 			{/* Editor content area */}
 			<div
-				className='border-l-4 border-red flex-grow p-4 prose list-outside list-disc marker:text-darkred h-[200px] max-w-none bg-bkg-tp cursor-text select-none overflow-auto'
+				className='border-l-4 border-red shrink-0 p-4 prose list-outside list-disc marker:text-darkred min-h-[200px] resize-y max-w-none bg-bkg-tp cursor-text select-none overflow-auto'
+				style={{ height: initialHeight }}
 				onClick={() => editor?.chain().focus().run()}>
 				<EditorContent
 					editor={editor}

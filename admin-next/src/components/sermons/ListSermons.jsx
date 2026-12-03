@@ -165,7 +165,7 @@ function ListSermons() {
 				) : filteredSermons.length > 0 ? (
 					filteredSermons.map((sermon) => (
 						<div key={sermon.id} className='entry-list-row flex items-center justify-start'>
-							<div className='absolute -left-7 top-8'>
+							<div className='absolute -left-5 min-[1080px]:-left-7 top-8'>
 								<SkewedSelectToggle
 									id={sermon.id}
 									selectedList={selectedSermons}

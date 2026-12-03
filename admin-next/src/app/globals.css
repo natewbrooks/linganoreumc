@@ -93,7 +93,6 @@ body {
 }
 .entry-meta {
 	height: 24px;
-	min-width: min(12rem, 100%);
 	max-width: 100%;
 	overflow: hidden;
 	white-space: nowrap;
@@ -181,19 +180,17 @@ body {
 	padding-right: 12px !important;
 }
 @media (max-width: 1079px) {
-	.entry-list-row {
-		flex-wrap: wrap;
-	}
-	.entry-list-row > .entry-content {
-		flex: 0 0 100%;
+	.entry-meta {
+		/* The date can use the empty space above the inline action buttons. */
+		max-width: calc(100% + 96px);
 	}
 	.entry-list-row::before {
 		inset: -8px -12px;
 	}
 	.entry-actions {
 		position: static;
-		margin: 8px 0 0 auto;
-		padding-left: 0;
+		flex-shrink: 0;
+		align-self: flex-end;
 		opacity: 1;
 		pointer-events: auto;
 	}

@@ -296,7 +296,7 @@ function EventForm({ mode = 'create', initialData = null, setParentEventID = nul
 							maxLength={110}
 							onChange={(e) => setDescription(e.target.value)}
 						/> */}
-							<RichTextEditor title={`Description`} value={description} onChange={setDescription} />
+							<RichTextEditor title={`Description`} value={description} onChange={setDescription} initialHeight={300} />
 							<div className='flex flex-row flex-wrap items-center gap-x-6 gap-y-3 mt-2'>
 								<div className='flex items-center gap-2 text-sm'>
 									<input

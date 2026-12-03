@@ -211,7 +211,7 @@ function ListEvents() {
 				) : filteredEvents.length > 0 ? (
 					filteredEvents.map((event) => (
 						<div key={event.id} className='entry-list-row flex items-center justify-start'>
-							<div className='absolute -left-7 top-8'>
+							<div className='absolute -left-5 min-[1080px]:-left-7 top-8'>
 								<SkewedSelectToggle
 									id={event.id}
 									selectedList={selectedEvents}
