@@ -1,4 +1,5 @@
 'use client';
+import LoadError from '@/components/ui/LoadError';
 import React, { useEffect, useState } from 'react';
 import EventForm from '@/components/events/EventForm';
 import { useEvents } from '@/contexts/EventsContext';
@@ -60,7 +61,7 @@ function EditEvent({ id }) {
 		loadEventData();
 	}, [id, fetchEventById, fetchEventDatesById, fetchEventTimesByDateId, fetchEventImages]);
 
-	if (error) return <div>Error: {error}</div>;
+	if (error) return <LoadError label='this event' />;
 	if (!editData)
 		return (
 			<div className={`italic text-center text-sm font-dm text-darkred`}>

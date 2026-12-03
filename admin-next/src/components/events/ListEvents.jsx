@@ -1,3 +1,4 @@
+import LoadError from '@/components/ui/LoadError';
 import EntrySkeleton from '@/components/ui/EntrySkeleton';
 import EntryActions from '@/components/ui/EntryActions';
 import { useDialog } from '@/contexts/DialogContext';
@@ -43,7 +44,7 @@ function ListEvents() {
 			}
 		};
 
-		loadDates();
+		loadDates().catch((err) => console.error('Error loading event dates:', err));
 		return () => {
 			active = false;
 		};
@@ -204,7 +205,7 @@ function ListEvents() {
 			{/* Event List */}
 			<div className='entry-list my-2 flex flex-col space-y-4 min-h-[800px] w-full relative pl-[10px] pr-[30px]'>
 				{error ? (
-					<p role='alert'>Could not load events: {error}</p>
+					<LoadError label='events' />
 				) : listLoading ? (
 					<EntrySkeleton label='events' />
 				) : filteredEvents.length > 0 ? (

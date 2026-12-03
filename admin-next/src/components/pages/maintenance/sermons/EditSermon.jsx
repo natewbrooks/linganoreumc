@@ -1,4 +1,5 @@
 'use client';
+import LoadError from '@/components/ui/LoadError';
 import React, { useEffect, useState } from 'react';
 import SermonForm from '@/components/sermons/SermonForm';
 
@@ -30,7 +31,7 @@ function EditSermon({ id }) {
 			});
 	}, [id]);
 
-	if (error) return <div>Error: {error}</div>;
+	if (error) return <LoadError label='this sermon' />;
 	if (!editData)
 		return (
 			<div className={`italic text-center text-sm font-dm text-darkred`}>

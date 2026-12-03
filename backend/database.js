@@ -16,6 +16,8 @@ const pool = mysql.createPool({
 	port: process.env.DB_PORT || 3306,
 	waitForConnections: true,
 	connectionLimit: 10,
+	// Keep idle connections alive through Docker Swarm's virtual IP timeout.
+	keepAliveInitialDelay: 60_000,
 	queueLimit: 0,
 	dateStrings: true,
 });

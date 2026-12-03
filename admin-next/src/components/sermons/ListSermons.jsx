@@ -1,4 +1,5 @@
 'use client';
+import LoadError from '@/components/ui/LoadError';
 import EntrySkeleton from '@/components/ui/EntrySkeleton';
 import EntryActions from '@/components/ui/EntryActions';
 import { useDialog } from '@/contexts/DialogContext';
@@ -158,7 +159,7 @@ function ListSermons() {
 			{/* Sermon List */}
 			<div className='entry-list my-2 flex flex-col space-y-4 min-h-[800px] pl-[10px] pr-[30px]'>
 				{error ? (
-					<p role='alert'>Could not load sermons: {error}</p>
+					<LoadError label='sermons' />
 				) : loading ? (
 					<EntrySkeleton label='sermons' />
 				) : filteredSermons.length > 0 ? (

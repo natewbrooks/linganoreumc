@@ -1,3 +1,4 @@
+import LoadError from '@/components/ui/LoadError';
 import React, { useState, useEffect } from 'react';
 import { FaClock } from 'react-icons/fa';
 import Link from 'next/link';
@@ -22,7 +23,7 @@ function EventItem({ event, eventDates }) {
 	}, [eventDates, fetchEventTimesByDateId]);
 
 	if (error) {
-		return <div>Error: {error}</div>;
+		return <LoadError label='event times' />;
 	}
 
 	return (
