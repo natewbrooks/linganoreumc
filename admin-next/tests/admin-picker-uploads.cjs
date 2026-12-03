@@ -1,0 +1,71 @@
+const { chromium }=require(process.env.PLAYWRIGHT_MODULE || 'playwright');
+const assert=require('node:assert/strict');
+(async()=>{
+ const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH});
+ try{
+ const page=await browser.newPage({viewport:{width:1440,height:1000}});
+ let upload=0, fail=false, deleteFail=true;
+ await page.context().addCookies([{name:'token',value:'test-session',domain:'localhost',path:'/'}]);
+ const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a7m8AAAAASUVORK5CYII=','base64');
+ await page.route('http://localhost:5000/**',async route=>{
+  const req=route.request(),path=new URL(req.url()).pathname;
+  if(req.method()==='DELETE') {
+   assert.match(req.headers().cookie || '', /token=test-session/);
+   return route.fulfill({status:deleteFail?500:200,json:deleteFail?{error:'Delete failed'}:{success:true}});
+  }
+  if(req.method()==='POST' && path.includes('/media/images/')) return route.fulfill({status:fail?500:200,json:fail?{error:'Upload failed'}:{filePath:'http://localhost:5000/media/images/header/new'+(++upload)+'.png'}});
+  let data=[];
+  if(path==='/admin/auth/login')data={user:{id:1,username:'admin',role:'admin'}};
+  else if(path.startsWith('/settings/'))data={};
+  else if(path==='/events/all')data=[{id:1,title:'Sunday Worship',isRecurring:true}];
+  else if(path==='/events/dates/all')data=[{id:11,eventID:1,date:'2026-12-06',isCancelled:false}];
+  else if(path==='/events/times/all')data=[{eventDateID:11,startTime:'07:30:00',endTime:'08:00:00'}];
+  else if(path==='/media/images/events/')data=[{eventID:1,photoURL:'http://localhost:5000/media/images/one.png',isThumbnail:true}];
+  else if(path==='/media/images/header/')data=['http://localhost:5000/media/images/header/old.png'];
+  else if(path.endsWith('.png'))return route.fulfill({contentType:'image/png',body:png});
+  return route.fulfill({json:data});
+ });
+ await page.goto('http://localhost:3001/settings/home');
+ const add=page.getByRole('button',{name:'Add Header Images...',exact:true});
+ const uploadFile=async()=>{const chooser=page.waitForEvent('filechooser');await page.getByRole('button',{name:'Upload image',exact:true}).click();await (await chooser).setFiles({name:'new.png',mimeType:'image/png',buffer:png});};
+ await add.click(); await uploadFile();
+ await page.getByRole('button',{name:'Choose Header Images',exact:true}).waitFor();
+ assert.equal(await page.getByRole('dialog').count(),0);
+ assert.match(await page.getByRole('button',{name:'Choose Header Images',exact:true}).locator('img').getAttribute('src'),/new1.png/);
+ await page.getByRole('button',{name:'Choose Header Images',exact:true}).click();
+ assert.equal(await page.getByRole('dialog').getByRole('button',{name:/^Select /}).first().getAttribute('aria-label'),'Select new1.png');
+ await uploadFile();
+ await page.getByRole('dialog').waitFor({state:'hidden'});
+ assert.equal(await page.getByRole('button',{name:'Choose Header Images',exact:true}).count(),1);
+ assert.match(await page.getByRole('button',{name:'Choose Header Images',exact:true}).locator('img').getAttribute('src'),/new2.png/);
+ await page.getByRole('button',{name:'Choose Join Us Image',exact:true}).click();
+ await uploadFile(); await page.getByRole('dialog').waitFor({state:'hidden'});
+ assert.match(await page.getByRole('button',{name:'Choose Join Us Image',exact:true}).locator('img').getAttribute('src'),/new3.png/);
+ await page.getByRole('button',{name:'Choose Join Us Image',exact:true}).click();
+ await page.getByRole('button',{name:'Delete new3.png',exact:true}).click();
+ await page.getByRole('dialog',{name:'Please confirm'}).getByRole('button',{name:'Confirm',exact:true}).click();
+ await page.getByRole('dialog',{name:'Join Us Image'}).getByRole('alert').waitFor();
+ assert.match(await page.getByRole('button',{name:'Choose Join Us Image',exact:true}).locator('img').getAttribute('src'),/new3.png/);
+ deleteFail=false;
+ await page.getByRole('button',{name:'Delete new3.png',exact:true}).click();
+ await page.getByRole('dialog',{name:'Please confirm'}).getByRole('button',{name:'Confirm',exact:true}).click();
+ await page.getByRole('button',{name:'Delete new3.png',exact:true}).waitFor({state:'hidden'});
+ assert.equal(await page.getByRole('button',{name:'Choose Join Us Image',exact:true}).locator('img').count(),0);
+ await page.keyboard.press('Escape');
+ await add.click();fail=true;await uploadFile();await page.getByRole('dialog').getByRole('alert').waitFor();
+ await page.keyboard.press('Escape');
+ await page.getByText('Select event...', {exact:true}).first().click();
+ const dialog=page.getByRole('dialog',{name:'All Events'});
+ await dialog.getByText('Every Sunday').waitFor();
+ assert.match(await dialog.innerText(),/7:30 AM – 8 AM/);
+ assert.equal(await dialog.locator('img').count(),1);
+ await dialog.getByRole('textbox',{name:'Search events'}).fill('nothing');
+ await dialog.getByText('No events found.').waitFor();
+ await dialog.getByRole('textbox',{name:'Search events'}).fill('Sunday');
+ await dialog.getByRole('button',{name:/Sunday Worship/}).click();
+ assert.equal(await page.getByRole('button',{name:'Clear selected event',exact:true}).count(),1);
+ const save=page.getByRole('button',{name:'Save Settings',exact:true}).last();
+ const box=await save.boundingBox();assert(box.height>=48);assert(Math.abs(box.x+box.width/2-720)<25);
+ console.log('PASS: upload add/replacement/single auto-select, newest first, failure preserved, event thumbnail/schedule/search/select, centered large save');
+ }finally{await browser.close()}
+})().catch(e=>{console.error(e);process.exitCode=1});

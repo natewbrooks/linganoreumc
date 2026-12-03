@@ -1,8 +1,6 @@
 'use client';
 import React, { useEffect, useState } from 'react';
-import Link from 'next/link';
 import EventForm from '@/components/events/EventForm';
-import { FaArrowLeft } from 'react-icons/fa';
 import { useEvents } from '@/contexts/EventsContext';
 
 function EditEvent({ id }) {
@@ -15,20 +13,22 @@ function EditEvent({ id }) {
 	useEffect(() => {
 		const loadEventData = async () => {
 			try {
-				const event = await fetchEventById(id);
+				const [event, dates, images] = await Promise.all([
+					fetchEventById(id),
+					fetchEventDatesById(id),
+					fetchEventImages(id),
+				]);
 				if (!event) throw new Error('Failed to fetch event');
 
-				const dates = await fetchEventDatesById(id);
 				if (!Array.isArray(dates)) throw new Error('Failed to fetch event dates');
 
 				const timesPerDate = await Promise.all(dates.map((d) => fetchEventTimesByDateId(d.id)));
 
-				const images = await fetchEventImages(id);
 				const formattedImages = Array.isArray(images)
 					? images.map((img) => ({
 							url: typeof img.url === 'string' ? img.url : String(img.url),
 							active: img.isThumbnail === true,
-					  }))
+						}))
 					: [];
 
 				const mergedData = {
@@ -70,22 +70,7 @@ function EditEvent({ id }) {
 
 	return (
 		<div className='flex flex-col w-full'>
-			<div className='flex space-x-1 items-center justify-between'>
-				<h1 className='text-2xl font-dm mb-4'>Edit Event</h1>
-				<Link
-					href={`/events`}
-					className='font-dm text-bkg text-md text-end w-fit bg-red px-3 py-1 clickable-r-skew'>
-					<div className='flex space-x-1 skew-l items-center'>
-						<FaArrowLeft size={16} />
-						<div>Return</div>
-					</div>
-				</Link>
-			</div>
-
-			<EventForm
-				mode='edit'
-				initialData={editData}
-			/>
+			<EventForm key={editData.id} mode='edit' initialData={editData} />
 		</div>
 	);
 }

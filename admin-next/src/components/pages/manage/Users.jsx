@@ -1,4 +1,5 @@
 'use client';
+import { useDialog } from '@/contexts/DialogContext';
 import { useAuth } from '@/contexts/AuthContext';
 import { useEffect, useState } from 'react';
 import axios from 'axios';
@@ -7,16 +8,22 @@ import Filter from '@/components/ui/Filter';
 import SkewedSelectToggle from '@/components/ui/SkewedSelectToggle';
 import { FaTrashCan, FaPlus } from 'react-icons/fa6';
 import { FaKey, FaPen } from 'react-icons/fa';
+import Modal from '@/components/ui/Modal';
+import ConfirmPassword from '@/components/ui/ConfirmPassword';
+import EntrySkeleton from '@/components/ui/EntrySkeleton';
 import Unauthorized from '../misc/Unauthorized';
 
 function Users() {
+	const { confirmAction } = useDialog();
 	const { user, resetUserPassword } = useAuth();
 	const [users, setUsers] = useState([]);
-	const [editingId, setEditingId] = useState(null);
+	const [loading, setLoading] = useState(true);
+	const [loadError, setLoadError] = useState('');
+	const [confirmPassword, setConfirmPassword] = useState('');
+	const [resetting, setResetting] = useState(false);
 	const [newPassword, setNewPassword] = useState('');
 	const [feedback, setFeedback] = useState('');
 	const [newUser, setNewUser] = useState({ username: '', password: '', role: 'user' });
-	const [addPanelVisible, setAddPanelVisible] = useState(false);
 	const [searchTerm, setSearchTerm] = useState('');
 	const [filter, setFilter] = useState('all');
 	const [selectedUsers, setSelectedUsers] = useState([]);
@@ -32,20 +39,30 @@ function Users() {
 			axios
 				.get(`${process.env.NEXT_PUBLIC_API_BASE_URL}/admin/users`, { withCredentials: true })
 				.then((res) => setUsers(res.data))
-				.catch((err) => console.error(err));
+				.catch((err) => setLoadError(err.response?.data?.error || 'Could not load users.'))
+				.finally(() => setLoading(false));
 		}
 	}, [user]);
 
 	if (user?.role !== 'admin') return <Unauthorized />;
 
+	const closePasswordModal = () => {
+		setConfirmModal(null);
+		setNewPassword('');
+		setConfirmPassword('');
+		setFeedback('');
+	};
 	const handleResetPassword = async (id) => {
+		if (resetting || !newPassword || newPassword !== confirmPassword) return;
+		setResetting(true);
 		const res = await resetUserPassword(id, newPassword);
 		setFeedback(res.success ? res.message : res.error);
 		if (res.success) {
 			setNewPassword('');
-			setEditingId(null);
+			setConfirmPassword('');
 			setConfirmModal(null);
 		}
+		setResetting(false);
 	};
 
 	const handleCreateUser = async () => {
@@ -53,7 +70,7 @@ function Users() {
 			const res = await axios.post(
 				`${process.env.NEXT_PUBLIC_API_BASE_URL}/admin/users`,
 				{ ...newUser, role: newUser.role.toLowerCase() },
-				{ withCredentials: true }
+				{ withCredentials: true },
 			);
 			setFeedback(res.data.message);
 			setNewUser({ username: '', password: '', role: 'user' });
@@ -70,20 +87,20 @@ function Users() {
 	};
 
 	const handleDeleteUser = async (id) => {
-		if (!window.confirm('Are you sure you want to delete this user?')) return;
 		try {
 			await axios.delete(`${process.env.NEXT_PUBLIC_API_BASE_URL}/admin/users/${id}`, {
 				withCredentials: true,
 			});
 			setFeedback('User deleted');
-			setUsers(users.filter((u) => u.id !== id));
+			setUsers((current) => current.filter((u) => u.id !== id));
 		} catch (err) {
 			setFeedback(err.response?.data?.error || 'Error deleting user');
 		}
 	};
 
 	const handleDeleteSelected = async () => {
-		if (!window.confirm('Delete selected users?')) return;
+		if (!selectedUsers.length) return;
+		if (!(await confirmAction('Delete selected users?'))) return;
 		for (const id of selectedUsers) {
 			await handleDeleteUser(id);
 		}
@@ -102,12 +119,12 @@ function Users() {
 	return (
 		<div className='flex flex-col space-y-6 px-4'>
 			<div className='flex flex-col'>
-				<div className='font-dm text-2xl'>Manage Users ({filtered.length})</div>
+				<div className='font-dm text-2xl'>Manage Users ({loading ? '…' : filtered.length})</div>
 				<div className='font-dm text-md'>Create, update, or remove user accounts</div>
 			</div>
 			<div className='flex flex-col space-y-1'>
 				<div className='flex flex-row items-center justify-between'>
-					<Search />
+					<Search searchTerm={searchTerm} setSearchTerm={setSearchTerm} />
 					<div className='flex space-x-1 items-center h-[32px]'>
 						<div
 							onClick={handleDeleteSelected}
@@ -131,19 +148,20 @@ function Users() {
 					</div>
 				</div>
 
-				<Filter
-					filter={filter}
-					setFilter={setFilter}
-					filterOptions={filterOptions}
-				/>
+				<Filter filter={filter} setFilter={setFilter} filterOptions={filterOptions} />
 			</div>
 
+			{feedback && !newUserModal && !editNameModal && !confirmModal && (
+				<p role='status'>{feedback}</p>
+			)}
 			<div className='my-2 flex flex-col space-y-4 px-6 min-h-[800px]'>
-				{filtered.length > 0 ? (
+				{loadError ? (
+					<p role='alert'>{loadError}</p>
+				) : loading ? (
+					<EntrySkeleton label='users' metadata={false} />
+				) : filtered.length > 0 ? (
 					filtered.map((u) => (
-						<div
-							key={u.id}
-							className='flex relative items-center justify-center'>
+						<div key={u.id} className='flex relative items-center justify-center'>
 							{u.username !== user.username && (
 								<div className='absolute -left-4 top-1'>
 									<SkewedSelectToggle
@@ -153,17 +171,17 @@ function Users() {
 									/>
 								</div>
 							)}
-							<div className='w-full flex flex-row items-center bg-tp -skew-x-[30deg] relative text-md md:text-lg'>
+							<div className='entry-row bg-tp -skew-x-[30deg] relative text-base'>
 								<div className='font-dm py-2 text-bkg min-w-[45px] md:min-w-[80px] overflow-hidden text-center relative bg-darkred px-4'>
 									<p className='block md:hidden skew-x-[30deg] whitespace-nowrap'>{u.id}</p>
 									<p className='hidden md:block skew-x-[30deg] whitespace-nowrap'>uid: {u.id}</p>
 								</div>
 								<div className='font-dm py-2 text-bkg bg-red px-4 text-center overflow-visible whitespace-nowrap skew-x-0'>
-									<p className='skew-x-[30deg]'>{u.role}</p>
+									<p className='skew-x-[30deg] truncate'>{u.role}</p>
 								</div>
-								<div className={`flex w-full justify-between items-center`}>
-									<div className='p-2 pl-4 font-dm items-center whitespace-nowrap text-darkred overflow-hidden'>
-										<p className='skew-x-[30deg]'>
+								<div className={`flex flex-1 min-w-0 justify-between items-center`}>
+									<div className='p-2 pl-4 min-w-0 text-darkred overflow-hidden'>
+										<p className='skew-x-[30deg] truncate'>
 											{u.username === user.username ? (
 												<span>
 													{u.username} <span className={`italic text-xs md:text-sm`}> (you)</span>
@@ -174,22 +192,27 @@ function Users() {
 										</p>
 									</div>
 									{u.username !== user.username && (
-										<div className={`flex`}>
+										<div className='flex shrink-0'>
 											<button
 												onClick={() => {
+													setFeedback('');
 													setEditNameModal({ id: u.id, username: u.username });
 													setEditedUsername(u.username);
 												}}
+												aria-label={`Edit username for ${u.username}`}
 												className='text-darkred hover:underline pr-4 skew-x-[30deg] clickable   '>
-												<FaPen />
+												<FaPen aria-hidden='true' />
 											</button>
 											<button
 												onClick={() => {
-													setEditingId(u.id);
+													setNewPassword('');
+													setConfirmPassword('');
+													setFeedback('');
 													setConfirmModal({ id: u.id, username: u.username });
 												}}
+												aria-label={`Change password for ${u.username}`}
 												className='text-darkred hover:underline pr-4 skew-x-[30deg] clickable   '>
-												<FaKey />
+												<FaKey aria-hidden='true' />
 											</button>
 										</div>
 									)}
@@ -205,11 +228,15 @@ function Users() {
 			</div>
 
 			{newUserModal && (
-				<div className='fixed inset-0 bg-black/50 flex justify-center items-center z-50'>
-					<div className='bg-bkg shadow-lg p-6 max-w-md w-full space-y-4 h-[400px] -skew-x-[10deg]'>
-						<div className='flex flex-col w-full h-full justify-evenly skew-x-[10deg] px-12 font-dm'>
-							<h2 className='text-xl text-red text-center'>Create New User</h2>
-
+				<Modal
+					title='Create New User'
+					onClose={() => {
+						setNewUserModal(false);
+						setFeedback('');
+						setNewUser({ username: '', password: '', role: 'user' });
+					}}>
+					<div className='space-y-4'>
+						<div className='flex flex-col w-full h-full gap-4 font-dm'>
 							{/* Username */}
 							<div className={`flex flex-col space-y-2`}>
 								<div className='bg-tp w-full skew-x-[30deg]'>
@@ -261,9 +288,9 @@ function Users() {
 									<div className='skew-x-[30deg]'>Cancel</div>
 								</button>
 								<button
-									onClick={() => {
-										const proceed = window.confirm(
-											`Are you sure you want to create new user "${newUser.username}" as ${newUser.role}?`
+									onClick={async () => {
+										const proceed = await confirmAction(
+											`Are you sure you want to create new user "${newUser.username}" as ${newUser.role}?`,
 										);
 										if (proceed) handleCreateUser();
 									}}
@@ -273,15 +300,19 @@ function Users() {
 							</div>
 						</div>
 					</div>
-				</div>
+				</Modal>
 			)}
 
 			{editNameModal && (
-				<div className='fixed inset-0 bg-black/50 flex justify-center items-center z-50'>
-					<div className='bg-bkg shadow-lg p-6 max-w-md w-full space-y-4 h-[260px] -skew-x-[10deg]'>
-						<div className='flex flex-col w-full h-full justify-evenly skew-x-[10deg] px-12 font-dm'>
-							<h2 className='text-xl text-red text-center'>Edit Username</h2>
+				<Modal title='Edit Username' onClose={() => setEditNameModal(null)}>
+					<div className='space-y-4'>
+						<div className='flex flex-col w-full h-full gap-4 font-dm'>
 							<p className='text-center text-sm text-darkred'>User ID: {editNameModal.id}</p>
+							{feedback && (
+								<p role='status' className='text-red'>
+									{feedback}
+								</p>
+							)}
 							<div className={`bg-tp w-full skew-x-[30deg]`}>
 								<input
 									type='text'
@@ -298,7 +329,9 @@ function Users() {
 								</button>
 								<button
 									onClick={async () => {
-										const confirmed = window.confirm(`Update username to "${editedUsername}"?`);
+										const confirmed = await confirmAction(
+											`Update username to "${editedUsername}"?`,
+										);
 										if (!confirmed) return;
 
 										try {
@@ -308,13 +341,13 @@ function Users() {
 													username: editedUsername,
 													role: users.find((u) => u.id === editNameModal.id)?.role,
 												},
-												{ withCredentials: true }
+												{ withCredentials: true },
 											);
 											const updated = await axios.get(
 												`${process.env.NEXT_PUBLIC_API_BASE_URL}/admin/users`,
 												{
 													withCredentials: true,
-												}
+												},
 											);
 											setUsers(updated.data);
 											setFeedback('Username updated');
@@ -329,15 +362,13 @@ function Users() {
 							</div>
 						</div>
 					</div>
-				</div>
+				</Modal>
 			)}
 
 			{confirmModal && (
-				<div className='fixed inset-0 bg-black/50 bg-opacity-50 flex justify-center items-center z-50'>
-					<div className='bg-bkg shadow-lg p-6 max-w-md h-[320px] w-full space-y-4 -skew-x-[10deg]'>
-						<div
-							className={`flex flex-col w-full h-full justify-evenly skew-x-[10deg] px-12 font-dm`}>
-							<h2 className='text-xl text-red text-center'>Change User Password</h2>
+				<Modal title='Change User Password' onClose={closePasswordModal}>
+					<div className='space-y-4'>
+						<div className={`flex flex-col w-full h-full gap-4 font-dm`}>
 							<div className={`flex flex-col`}>
 								<p className='text-md'>User ID: {confirmModal.id}</p>
 								<p className='text-md'>Username: {confirmModal.username}</p>
@@ -351,26 +382,32 @@ function Users() {
 									className='py-1 w-full -skew-x-[30deg] px-4 outline-none'
 								/>
 							</div>
+							<ConfirmPassword
+								password={newPassword}
+								value={confirmPassword}
+								onChange={setConfirmPassword}
+							/>
+							{feedback && (
+								<p role='status' className='text-red'>
+									{feedback}
+								</p>
+							)}
 							<div className='flex justify-end space-x-2'>
 								<button
-									onClick={() => setConfirmModal(null)}
+									onClick={closePasswordModal}
 									className='px-3 py-1 bg-bkg-tp text-darkred -skew-x-[30deg] clickable   '>
 									<div className={`skew-x-[30deg]`}>Cancel</div>
 								</button>
 								<button
-									onClick={() => {
-										const proceed = window.confirm(
-											`Are you sure you want to change the password for user "${confirmModal.username}"?`
-										);
-										if (proceed) handleResetPassword(confirmModal.id);
-									}}
+									disabled={resetting || !newPassword || newPassword !== confirmPassword}
+									onClick={() => handleResetPassword(confirmModal.id)}
 									className='px-3 py-1 bg-red text-white -skew-x-[30deg] clickable   '>
 									<div className={`skew-x-[30deg]`}>Confirm</div>
 								</button>
 							</div>
 						</div>
 					</div>
-				</div>
+				</Modal>
 			)}
 		</div>
 	);

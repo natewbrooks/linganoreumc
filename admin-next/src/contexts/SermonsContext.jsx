@@ -7,6 +7,7 @@ const SermonsContext = createContext();
 export const SermonsProvider = ({ children }) => {
 	const [sermons, setSermons] = useState([]);
 	const [loading, setLoading] = useState(true);
+	const [error, setError] = useState(null);
 	const base = process.env.NEXT_PUBLIC_API_BASE_URL;
 
 	useEffect(() => {
@@ -19,6 +20,7 @@ export const SermonsProvider = ({ children }) => {
 			setSermons(res.data);
 			setLoading(false);
 		} catch (err) {
+			setError(err.message);
 			console.error('Error fetching sermons:', err);
 			setLoading(false);
 		}
@@ -49,7 +51,7 @@ export const SermonsProvider = ({ children }) => {
 			const res = await axios.post(
 				`${base}/media/scrape-youtube`,
 				{ videoURL },
-				{ withCredentials: true }
+				{ withCredentials: true },
 			);
 			return res.data;
 		} catch (err) {
@@ -80,10 +82,11 @@ export const SermonsProvider = ({ children }) => {
 			const updatedSermon = { ...res.data, ...updatedData };
 
 			setSermons((prev) =>
-				prev.map((sermon) => (sermon.id === id ? { ...sermon, ...updatedSermon } : sermon))
+				prev.map((sermon) => (sermon.id === id ? { ...sermon, ...updatedSermon } : sermon)),
 			);
 		} catch (err) {
 			console.error('updateSermon error:', err);
+			throw err;
 		}
 	};
 
@@ -93,7 +96,7 @@ export const SermonsProvider = ({ children }) => {
 
 			setSermons((prev) => prev.filter((sermon) => sermon.id !== id));
 		} catch (err) {
-			console.error(err);
+			throw err;
 		}
 	};
 
@@ -102,6 +105,7 @@ export const SermonsProvider = ({ children }) => {
 			value={{
 				sermons,
 				loading,
+				error,
 				getAllSermons,
 				getSermonById,
 				getArchivedSermons,

@@ -1,0 +1,30 @@
+export default function EntrySkeleton({ label, metadata = true }) {
+	return (
+		<div role='status' aria-label={`Loading ${label}`} className='space-y-4'>
+			<span className='sr-only'>Loading {label}…</span>
+			{Array.from({ length: 5 }, (_, index) => (
+				<div
+					key={index}
+					aria-hidden='true'
+					className='entry-list-row flex items-center motion-safe:animate-pulse'>
+					<div className='entry-content'>
+						{metadata && <div className='entry-meta w-48 bg-darkred/10 -skew-x-[30deg]' />}
+						<div className='entry-row bg-tp -skew-x-[30deg]'>
+							<div className='entry-id h-full bg-darkred/20' />
+							<div className='entry-title w-1/3 h-full bg-darkred/10' />
+							<div className='entry-body'>
+								<div className='h-3 w-32 bg-darkred/10' />
+							</div>
+						</div>
+					</div>
+					{metadata && (
+						<div className='entry-actions'>
+							<div className='h-10 w-8 bg-darkred/10 -skew-x-[30deg]' />
+							<div className='h-10 w-8 bg-darkred/10 -skew-x-[30deg]' />
+						</div>
+					)}
+				</div>
+			))}
+		</div>
+	);
+}

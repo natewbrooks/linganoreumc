@@ -1,4 +1,7 @@
 'use client';
+import EntrySkeleton from '@/components/ui/EntrySkeleton';
+import EntryActions from '@/components/ui/EntryActions';
+import { useDialog } from '@/contexts/DialogContext';
 import React, { useState } from 'react';
 import { useSermons } from '@/contexts/SermonsContext';
 import { FaPlus, FaArchive, FaCheck } from 'react-icons/fa';
@@ -11,6 +14,7 @@ import Filter from '../ui/Filter';
 import Search from '../ui/Search';
 
 function ListSermons() {
+	const { confirmAction, showAlert } = useDialog();
 	const { sermons, deleteSermon, updateSermon, loading, error } = useSermons();
 	const [filter, setFilter] = useState('all');
 	const [searchTerm, setSearchTerm] = useState('');
@@ -20,16 +24,10 @@ function ListSermons() {
 
 	const filterOptions = ['all', 'recent', 'archived'];
 
-	if (loading)
-		return (
-			<div className={`italic text-center text-sm font-dm text-darkred`}>Loading sermons...</div>
-		);
-	if (error) return <div>Error: {error}</div>;
-
 	const handleDeleteSelectedSermons = async () => {
 		if (selectedSermons.length === 0 || deleting) return;
 
-		if (!window.confirm('Are you sure you want to permanently delete the selected sermons?'))
+		if (!(await confirmAction('Are you sure you want to permanently delete the selected sermons?')))
 			return;
 
 		setDeleting(true);
@@ -37,7 +35,7 @@ function ListSermons() {
 			for (const sermonID of selectedSermons) {
 				await deleteSermon(sermonID);
 			}
-			alert(`Deleted ${selectedSermons.length} sermon(s).`);
+			await showAlert(`Deleted ${selectedSermons.length} sermon(s).`);
 			setSelectedSermons([]);
 		} catch (err) {
 			console.error('Error deleting sermons:', err);
@@ -50,20 +48,25 @@ function ListSermons() {
 		if (selectedSermons.length === 0) return;
 
 		setArchiving(true);
-		const isUnarchiving = filter === 'archived';
+		try {
+			const isUnarchiving = filter === 'archived';
 
-		for (const sermonID of selectedSermons) {
-			const sermon = sermons.find((s) => s.id === sermonID);
-			if (!sermon) continue;
+			for (const sermonID of selectedSermons) {
+				const sermon = sermons.find((s) => s.id === sermonID);
+				if (!sermon) continue;
 
-			await updateSermon(sermonID, {
-				...sermon,
-				isArchived: !isUnarchiving,
-			});
+				await updateSermon(sermonID, {
+					...sermon,
+					isArchived: !isUnarchiving,
+				});
+			}
+
+			setSelectedSermons([]);
+		} catch (error) {
+			await showAlert(error.message || 'Could not update selected entries.');
+		} finally {
+			setArchiving(false);
 		}
-
-		setSelectedSermons([]);
-		setArchiving(false);
 	};
 
 	const filteredSermons = Array.isArray(sermons)
@@ -79,7 +82,7 @@ function ListSermons() {
 					sermon.description.toLowerCase().includes(searchTerm.toLowerCase());
 
 				return matchesFilter && matchesSearch;
-		  })
+			})
 		: [];
 
 	return (
@@ -89,7 +92,8 @@ function ListSermons() {
 				<div className='flex flex-row items-center justify-between'>
 					<div className='flex flex-col'>
 						<div className='font-dm text-2xl'>
-							{filter.charAt(0).toUpperCase() + filter.slice(1)} Sermons ({filteredSermons.length})
+							{filter.charAt(0).toUpperCase() + filter.slice(1)} Sermons (
+							{loading ? '…' : filteredSermons.length})
 						</div>
 						<div className='font-dm text-md'>Select a sermon to edit</div>
 					</div>
@@ -98,10 +102,7 @@ function ListSermons() {
 				{/* Filters + Actions */}
 				<div className={`flex flex-col space-y-1 space-x-1`}>
 					<div className='flex flex-row justify-between'>
-						<Search
-							searchTerm={searchTerm}
-							setSearchTerm={setSearchTerm}
-						/>
+						<Search searchTerm={searchTerm} setSearchTerm={setSearchTerm} />
 
 						<div className='flex space-x-1 items-center h-[32px]'>
 							<div
@@ -136,21 +137,17 @@ function ListSermons() {
 							</Link>
 						</div>
 					</div>
-					<Filter
-						filterOptions={filterOptions}
-						filter={filter}
-						setFilter={setFilter}
-					/>
+					<Filter filterOptions={filterOptions} filter={filter} setFilter={setFilter} />
 				</div>
 				<div
 					onClick={() => {
 						const allSelected = filteredSermons.every((sermon) =>
-							selectedSermons.includes(sermon.id)
+							selectedSermons.includes(sermon.id),
 						);
 						setSelectedSermons(
 							allSelected
 								? [] // Deselect all
-								: filteredSermons.map((sermon) => sermon.id) // Select all filtered
+								: filteredSermons.map((sermon) => sermon.id), // Select all filtered
 						);
 					}}
 					className={`font-dm text-darkred hover:opacity-50 cursor-pointer `}>
@@ -159,19 +156,30 @@ function ListSermons() {
 			</div>
 
 			{/* Sermon List */}
-			<div className='my-2 flex flex-col space-y-4 min-h-[800px] pl-[10px] pr-[30px]'>
-				{filteredSermons.length > 0 ? (
+			<div className='entry-list my-2 flex flex-col space-y-4 min-h-[800px] pl-[10px] pr-[30px]'>
+				{error ? (
+					<p role='alert'>Could not load sermons: {error}</p>
+				) : loading ? (
+					<EntrySkeleton label='sermons' />
+				) : filteredSermons.length > 0 ? (
 					filteredSermons.map((sermon) => (
-						<div
-							key={sermon.id}
-							className='flex relative items-center justify-start'>
-							<SkewedSelectToggle
-								id={sermon.id}
-								selectedList={selectedSermons}
-								setSelectedList={setSelectedSermons}
-							/>
+						<div key={sermon.id} className='entry-list-row flex items-center justify-start'>
+							<div className='absolute -left-7 top-8'>
+								<SkewedSelectToggle
+									id={sermon.id}
+									selectedList={selectedSermons}
+									setSelectedList={setSelectedSermons}
+								/>
+							</div>
 
 							<SermonItem sermon={sermon} />
+							<EntryActions
+								kind='sermon'
+								entry={sermon}
+								onArchive={() =>
+									updateSermon(sermon.id, { ...sermon, isArchived: !sermon.isArchived })
+								}
+							/>
 						</div>
 					))
 				) : (

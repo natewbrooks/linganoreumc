@@ -5,6 +5,7 @@ import cookieParser from 'cookie-parser';
 import bodyParser from 'body-parser';
 import { createAdminUserIfMissing } from './middleware/createUser.js';
 
+import { publicPresence, adminPresence } from './api/presence.js';
 import verifyJWT from './middleware/verifyJWT.js';
 // import guard from 'express-jwt-permissions';
 
@@ -44,6 +45,8 @@ app.use(
 	})
 );
 
+app.use('/presence', publicPresence);
+
 app.use(cookieParser());
 app.use(express.json({ limit: '50mb' }));
 app.use(bodyParser.urlencoded({ extended: true, limit: '50mb' }));
@@ -74,6 +77,8 @@ app.use((req, res, next) => {
 		next();
 	}
 });
+
+app.use('/admin/presence', adminPresence);
 
 // Admin Protected Routes (JWT Required)
 app.use('/admin/media', adminMediaRouter);

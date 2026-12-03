@@ -1,8 +1,6 @@
 'use client';
 import React, { useEffect, useState } from 'react';
-import Link from 'next/link';
 import SermonForm from '@/components/sermons/SermonForm';
-import { FaArrowLeft } from 'react-icons/fa';
 
 function EditSermon({ id }) {
 	const [editData, setEditData] = useState(null);
@@ -42,21 +40,7 @@ function EditSermon({ id }) {
 
 	return (
 		<div className='flex flex-col w-full min-h-[800px]'>
-			<div className='flex space-x-1 items-center justify-between'>
-				<h1 className='text-2xl font-dm mb-4'>Edit Sermon</h1>
-				<Link
-					href={`/sermons/`}
-					className='font-dm text-bkg text-md text-end w-fit bg-red px-3 py-1 -skew-x-[30deg]'>
-					<div className='flex space-x-1 skew-x-[30deg] items-center hover:opacity-50 hover:scale-[1.02] active:scale-[1]'>
-						<FaArrowLeft size={16} />
-						<div>Return</div>
-					</div>
-				</Link>
-			</div>
-			<SermonForm
-				mode='edit'
-				initialData={editData}
-			/>
+			<SermonForm key={editData.id} mode='edit' initialData={editData} />
 		</div>
 	);
 }

@@ -1,7 +1,10 @@
-import React from 'react';
-import { FaPlus, FaTrash } from 'react-icons/fa';
+import React, { useState } from 'react';
+import { FaPlus } from 'react-icons/fa';
+import RemoveButton from '../ui/RemoveButton';
+import TimeInput from '../ui/TimeInput';
 
 function SelectEventDays({ dateTimeData = [], setDateTimeData }) {
+	const [skippedDates, setSkippedDates] = useState({});
 	const days = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'];
 	const dayLabels = {
 		MON: 'Mondays',
@@ -23,7 +26,7 @@ function SelectEventDays({ dateTimeData = [], setDateTimeData }) {
 			next.setDate(today.getDate() + i);
 			if (next.getDay() === targetDay) {
 				return `${next.getFullYear()}-${String(next.getMonth() + 1).padStart(2, '0')}-${String(
-					next.getDate()
+					next.getDate(),
 				).padStart(2, '0')}`;
 			}
 		}
@@ -52,9 +55,10 @@ function SelectEventDays({ dateTimeData = [], setDateTimeData }) {
 
 	const dayDataMap = {};
 	for (const entry of dateTimeData) {
+		if (!entry.date) continue;
 		const abbr = entry.abbr || getAbbrFromDate(entry.date);
 		if (!dayDataMap[abbr]) {
-			dayDataMap[abbr] = { ...entry, abbr };
+			dayDataMap[abbr] = { ...entry };
 		}
 	}
 
@@ -71,14 +75,20 @@ function SelectEventDays({ dateTimeData = [], setDateTimeData }) {
 		date.setDate(date.getDate() + days);
 
 		return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(
-			date.getDate()
+			date.getDate(),
 		).padStart(2, '0')}`;
 	};
 
 	const skipDate = (abbr) => {
 		const updated = { ...dayDataMap };
 		if (updated[abbr]?.date) {
-			updated[abbr].date = addDaysToDate(updated[abbr].date, 7);
+			const previous = updated[abbr].date;
+			const next = addDaysToDate(previous, 7);
+			setSkippedDates((current) => ({
+				...current,
+				[abbr]: { ...current[abbr], [next]: previous },
+			}));
+			updated[abbr].date = next;
 			applyUpdate(updated);
 		}
 	};
@@ -87,6 +97,7 @@ function SelectEventDays({ dateTimeData = [], setDateTimeData }) {
 		const updated = { ...dayDataMap };
 
 		if (updated[abbr]) {
+			if (selectedDays.length <= 1) return;
 			delete updated[abbr];
 		} else {
 			updated[abbr] = {
@@ -107,6 +118,7 @@ function SelectEventDays({ dateTimeData = [], setDateTimeData }) {
 	};
 
 	const removeTimeField = (abbr, index) => {
+		if (dayDataMap[abbr].times.length <= 1) return;
 		const updated = { ...dayDataMap };
 		updated[abbr].times.splice(index, 1);
 		applyUpdate(updated);
@@ -127,100 +139,84 @@ function SelectEventDays({ dateTimeData = [], setDateTimeData }) {
 	};
 
 	return (
-		<div className='flex flex-col w-full space-y-4  md:pl-4'>
-			{/* Day Buttons */}
-			<div className='flex w-full space-x-2'>
-				{days.map((d) => (
-					<div
-						key={d}
-						onClick={() => toggleDay(d)}
-						className={`font-dm text-sm w-full text-center clickable ${
-							selectedDays.includes(d) ? 'text-bkg bg-red' : 'text-black bg-tp'
-						}`}>
-						{d}
-					</div>
+		<div className='w-full max-w-xl space-y-4'>
+			<p className='text-sm'>
+				Choose at least one day and one start time per day. End times are optional.
+			</p>
+			<div className='flex flex-wrap gap-2'>
+				{days.map((day) => (
+					<button
+						key={day}
+						type='button'
+						aria-pressed={selectedDays.includes(day)}
+						disabled={selectedDays.length === 1 && selectedDays.includes(day)}
+						onClick={() => toggleDay(day)}
+						className={`px-2 py-2 ${selectedDays.includes(day) ? 'bg-red text-white' : 'bg-tp'} disabled:cursor-default`}>
+						{day}
+					</button>
 				))}
 			</div>
-
-			{/* Time Fields */}
 			{days
-				.filter((d) => selectedDays.includes(d))
+				.filter((day) => selectedDays.includes(day))
 				.map((abbr) => {
 					const entry = dayDataMap[abbr];
-					if (!entry) return null;
-
 					return (
-						<div
-							key={abbr}
-							className='flex flex-col'>
-							<div className='flex flex-row justify-between items-center'>
-								<div className={`flex space-x-2`}>
-									<div className='font-dm text-sm mb-1'>{dayLabels[abbr].toUpperCase()}</div>
-									<div className='font-dm text-sm mb-1'>|</div>
-									<div className='font-dm text-sm mb-1'>NEXT @ {formatDateInEST(entry.date)}</div>
-								</div>
-
-								<div className={`flex space-x-4`}>
-									<div
-										className='font-dm mb-1 text-red clickable'
-										onClick={() => skipDate(abbr)}>
-										<div className='text-xs'>SKIP THIS DATE</div>
-									</div>
-								</div>
+						<fieldset key={abbr} className='border-l-4 border-red pl-3 space-y-3'>
+							<legend className='font-semibold'>{dayLabels[abbr]}</legend>
+							<div className='flex flex-wrap gap-3 items-center'>
+								<span className='text-sm' aria-live='polite'>
+									Next occurrence: {formatDateInEST(entry.date)}
+								</span>
+								<button type='button' className='text-red underline' onClick={() => skipDate(abbr)}>
+									Skip {formatDateInEST(entry.date)}
+								</button>
+								{skippedDates[abbr]?.[entry.date] && (
+									<button
+										type='button'
+										className='text-red underline'
+										onClick={() => {
+											const updated = {
+												...dayDataMap,
+												[abbr]: { ...entry, date: skippedDates[abbr][entry.date] },
+											};
+											applyUpdate(updated);
+										}}>
+										Undo skip
+									</button>
+								)}
 							</div>
-
-							{(entry.times || []).map(({ startTime, endTime }, idx) => (
-								<div
-									key={idx}
-									className='relative flex items-center border-l-4 border-red mr-6 md:ml-4'>
-									<div className='flex w-full pl-2 items-center'>
-										<span className='text-xs whitespace-nowrap w-[24px]'>#{idx + 1}</span>
-										<div className={`flex md:space-x-2 items-center w-full`}>
-											{/* START TIME */}
-											<input
-												className='w-full bg-tp px-2 py-1 outline-none'
-												type='time'
-												value={startTime ?? ''}
-												onChange={(e) => handleStartTimeChange(abbr, idx, e.target.value)}
-											/>
-											<span className='text-xs text-center whitespace-nowrap px-1 w-[24px]'>
-												TO
-											</span>
-											<input
-												className='w-full bg-tp px-2 py-1 outline-none'
-												type='time'
-												value={endTime ?? ''}
-												onChange={(e) => handleEndTimeChange(abbr, idx, e.target.value)}
-											/>
-										</div>
-									</div>
-
-									{idx === 0 ? (
-										<div
-											className='absolute -right-8 bg-red rounded-full p-1 w-fit clickable'
-											onClick={() => addTimeField(abbr)}>
-											<FaPlus
-												className='text-bkg'
-												size={12}
-											/>
-										</div>
-									) : (
-										<div
-											className='absolute -right-8 bg-red rounded-sm p-1 w-fit clickable'
-											onClick={() => removeTimeField(abbr, idx)}>
-											<FaTrash
-												className='text-bkg'
-												size={12}
-											/>
-										</div>
-									)}
+							{entry.times.map((time, index) => (
+								<div key={index} className='flex flex-wrap items-end gap-3'>
+									<TimeInput
+										label={`Start time ${index + 1}`}
+										required
+										value={time.startTime || ''}
+										onChange={(value) => handleStartTimeChange(abbr, index, value)}
+									/>
+									<TimeInput
+										label={`End time ${index + 1} (optional)`}
+										value={time.endTime || ''}
+										onChange={(value) => handleEndTimeChange(abbr, index, value)}
+									/>
+									<RemoveButton
+										disabled={entry.times.length <= 1}
+										reason='Each date needs at least one start time.'
+										onClick={() => removeTimeField(abbr, index)}>
+										Remove time
+									</RemoveButton>
 								</div>
 							))}
-						</div>
+							<button
+								type='button'
+								onClick={() => addTimeField(abbr)}
+								className='flex items-center gap-2 bg-bkg-tp px-3 py-2'>
+								<FaPlus aria-hidden='true' />
+								Add time
+							</button>
+						</fieldset>
 					);
 				})}
 		</div>
 	);
 }
-
 export default SelectEventDays;

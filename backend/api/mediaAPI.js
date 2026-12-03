@@ -67,7 +67,11 @@ function serveImageDir(res, baseDir, subDir) {
 			fs.mkdirSync(dir, { recursive: true });
 		}
 
-		const files = fs.readdirSync(dir);
+		const files = fs.readdirSync(dir)
+			.map((file) => ({ file, stat: fs.statSync(path.join(dir, file)) }))
+			.filter(({ stat }) => stat.isFile())
+			.sort((a, b) => b.stat.mtimeMs - a.stat.mtimeMs)
+			.map(({ file }) => file);
 		const paths = files.map((file) => getApiUrl(`${subDir}/${file}`));
 		res.json(paths);
 	} catch (err) {
@@ -83,10 +87,10 @@ export const getAllImages = (_, res) => {
 		for (const [filename, fullPath] of imagePathMap.entries()) {
 			// Skip entries with slashes which are our path-keyed entries
 			if (!filename.includes('/') && fs.existsSync(fullPath)) {
-				paths.push(getApiUrl(filename));
+				paths.push({ url: getApiUrl(filename), modified: fs.statSync(fullPath).mtimeMs });
 			}
 		}
-		res.json(paths);
+		res.json(paths.sort((a, b) => b.modified - a.modified).map(({ url }) => url));
 	} catch (err) {
 		console.error('Error getting all images:', err);
 		res.status(500).json({ error: err.message });

@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect } from 'react';
 import { useEditor, EditorContent } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import Underline from '@tiptap/extension-underline';
@@ -43,13 +43,9 @@ const RichTextEditor = ({ value, onChange, title }) => {
 		},
 	});
 
-	const hasSetInitialContent = useRef(false);
-
 	useEffect(() => {
-		if (editor && value && !hasSetInitialContent.current) {
-			editor.commands.setContent(value);
-			hasSetInitialContent.current = true;
-		}
+		if (editor && editor.getHTML() !== (value || ''))
+			editor.commands.setContent(value || '', false);
 	}, [editor, value]);
 
 	const setLink = () => {
@@ -156,10 +152,7 @@ const RichTextEditor = ({ value, onChange, title }) => {
 					</button>
 				</div>
 				<span className='text-darkred'>|</span>
-				<button
-					type='button'
-					onClick={setLink}
-					className='cursor-pointer hover:opacity-50'>
+				<button type='button' onClick={setLink} className='cursor-pointer hover:opacity-50'>
 					<FaLink />
 				</button>
 				<span className='text-darkred'>|</span>

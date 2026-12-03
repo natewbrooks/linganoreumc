@@ -4,24 +4,17 @@ import Link from 'next/link';
 import { useEvents } from '../../contexts/EventsContext';
 import { formatShortDate, formatTime } from '../../helper/textFormat';
 
-function EventItem({ event }) {
-	const { fetchEventDatesById, fetchEventTimesByDateId, getLongDayOfWeek } = useEvents();
-	const [eventDates, setEventDates] = useState([]);
+function EventItem({ event, eventDates }) {
+	const { fetchEventTimesByDateId, getLongDayOfWeek } = useEvents();
 	const [timesMap, setTimesMap] = useState({});
 	const [error, setError] = useState(null);
-
-	useEffect(() => {
-		fetchEventDatesById(event.id)
-			.then(setEventDates)
-			.catch((err) => setError(err.message));
-	}, [event.id, fetchEventDatesById]);
 
 	useEffect(() => {
 		eventDates.forEach((dateObj) => {
 			if (!timesMap[dateObj.id]) {
 				fetchEventTimesByDateId(dateObj.id)
 					.then((data) => {
-						setTimesMap((prevMap) => ({ ...prevMap, [dateObj.id]: data }));
+						setTimesMap((prevMap) => ({ ...prevMap, [dateObj.id]: data || [] }));
 					})
 					.catch((err) => setError(err.message));
 			}
@@ -33,11 +26,9 @@ function EventItem({ event }) {
 	}
 
 	return (
-		<Link
-			href={`/events/${event.id}`}
-			className='font-dm w-full clickable'>
+		<Link href={`/events/${event.id}`} className='entry-content font-dm clickable'>
 			{/* Date/Time row */}
-			<div className='text-xs md:text-sm text-darkred bg-accent px-4 py-0.5 w-fit -skew-x-[30deg] relative flex items-center space-x-2'>
+			<div className='entry-meta text-xs text-darkred bg-accent px-4 py-0.5 w-fit -skew-x-[30deg] relative flex items-center space-x-2'>
 				{eventDates.map((dateObj, idx) => {
 					const times = timesMap[dateObj.id] || [];
 					if (!times.length) return null;
@@ -64,16 +55,16 @@ function EventItem({ event }) {
 				})}
 			</div>
 
-			<div className='w-full flex flex-row items-center bg-tp -skew-x-[30deg] relative text-md md:text-lg '>
-				<div className='font-dm py-2 text-bkg min-w-[45px] md:min-w-[80px] overflow-hidden text-center relative bg-darkred px-4'>
+			<div className='entry-row bg-tp -skew-x-[30deg] relative text-base '>
+				<div className='entry-id text-bkg text-center bg-darkred'>
 					<p className='block md:hidden skew-x-[30deg] whitespace-nowrap'>{event.id}</p>
 					<p className='hidden md:block skew-x-[30deg] whitespace-nowrap'>eid: {event.id}</p>
 				</div>
-				<div className='font-dm py-2 text-bkg bg-red px-4 text-center overflow-visible whitespace-nowrap skew-x-0 w-fit'>
+				<div className='entry-title text-bkg bg-red text-center'>
 					<p className='skew-x-[30deg]'>{event.title}</p>
 				</div>
 
-				<div className='p-2 pl-4 font-dm items-center text-darkred w-screen overflow-hidden'>
+				<div className='entry-body text-darkred'>
 					<div
 						className='skew-x-[30deg] prose prose-sm line-clamp-1 overflow-hidden text-ellipsis whitespace-nowrap'
 						dangerouslySetInnerHTML={{ __html: event.description }}

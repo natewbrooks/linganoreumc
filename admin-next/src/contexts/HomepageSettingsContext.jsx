@@ -46,15 +46,12 @@ export const HomePageSettingsProvider = ({ children }) => {
 			});
 	}, [base]);
 
-	const updateHomepageSettings = (newSettings) => {
+	const updateHomepageSettings = async (newSettings) => {
+		const res = await axios.put(`${base}/admin/settings/home`, newSettings, {
+			withCredentials: true,
+		});
 		setHomepageSettings(newSettings);
-
-		axios
-			.put(`${base}/admin/settings/home`, newSettings, { withCredentials: true })
-			.then((res) => {
-				console.log('Homepage settings updated:', res.data);
-			})
-			.catch((err) => console.error('Error updating homepage settings:', err));
+		return res.data;
 	};
 
 	const uploadHeaderImage = async (file) => {

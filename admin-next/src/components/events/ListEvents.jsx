@@ -1,3 +1,6 @@
+import EntrySkeleton from '@/components/ui/EntrySkeleton';
+import EntryActions from '@/components/ui/EntryActions';
+import { useDialog } from '@/contexts/DialogContext';
 import React, { useState, useEffect } from 'react';
 import { useEvents } from '../../contexts/EventsContext';
 import EventItem from './EventItem';
@@ -9,11 +12,13 @@ import Search from '../ui/Search';
 import Filter from '../ui/Filter';
 
 function ListEvents() {
+	const { confirmAction, showAlert } = useDialog();
 	const { events, deleteEvent, updateEvent, loading, error, fetchEventDatesById } = useEvents();
 	const [filter, setFilter] = useState('all');
 	const [searchTerm, setSearchTerm] = useState('');
 	const [eventDatesMap, setEventDatesMap] = useState({});
 	const [datesLoaded, setDatesLoaded] = useState(false);
+	const listLoading = loading || !datesLoaded;
 	const [selectedEvents, setSelectedEvents] = useState([]);
 	const [deleting, setDeleting] = useState(false);
 	const [archiving, setArchiving] = useState(false);
@@ -22,63 +27,67 @@ function ListEvents() {
 	const now = new Date();
 
 	useEffect(() => {
+		let active = true;
+		setDatesLoaded(false);
 		const loadDates = async () => {
 			const map = {};
 			await Promise.all(
 				events.map(async (event) => {
 					const dates = await fetchEventDatesById(event.id);
-					map[event.id] = dates;
-				})
+					map[event.id] = dates || [];
+				}),
 			);
-			setEventDatesMap(map);
-			setDatesLoaded(true);
+			if (active) {
+				setEventDatesMap(map);
+				setDatesLoaded(true);
+			}
 		};
 
-		if (events.length > 0) {
-			loadDates();
-		}
+		loadDates();
+		return () => {
+			active = false;
+		};
 	}, [events, fetchEventDatesById]);
-
-	if (loading)
-		return (
-			<div className={`italic text-center text-sm font-dm text-darkred`}>Loading events...</div>
-		);
-	if (error) return <div>Error: {error}</div>;
 
 	const handleArchiveSelectedEvents = async () => {
 		if (selectedEvents.length === 0) return;
 		setArchiving(true);
+		try {
+			const isUnarchiving = filter === 'archived';
 
-		const isUnarchiving = filter === 'archived';
+			for (const eventID of selectedEvents) {
+				const event = events.find((e) => e.id === eventID);
+				if (!event) continue;
 
-		for (const eventID of selectedEvents) {
-			const event = events.find((e) => e.id === eventID);
-			if (!event) continue;
+				await updateEvent(eventID, {
+					title: event.title,
+					description: event.description,
+					isRecurring: event.isRecurring,
+					isFeatured: event.isFeatured,
+					isArchived: !isUnarchiving,
+				});
+			}
 
-			await updateEvent(eventID, {
-				title: event.title,
-				description: event.description,
-				isRecurring: event.isRecurring,
-				isFeatured: event.isFeatured,
-				isArchived: !isUnarchiving,
-			});
+			setSelectedEvents([]);
+		} catch (error) {
+			await showAlert(error.message || 'Could not update selected entries.');
+		} finally {
+			setArchiving(false);
 		}
-
-		setSelectedEvents([]);
-		setArchiving(false);
 	};
 
 	const handleDeleteSelectedEvents = async () => {
 		if (selectedEvents.length === 0 || deleting) return;
 
-		if (!window.confirm('Are you sure you want to permanently delete the selected events?')) return;
+		if (!(await confirmAction('Are you sure you want to permanently delete the selected events?')))
+			return;
 
 		setDeleting(true);
 		try {
 			for (const eventID of selectedEvents) {
 				await deleteEvent(eventID);
 			}
-			alert(`Deleted ${selectedEvents.length} event(s).`);
+			await showAlert(`Deleted ${selectedEvents.length} event(s).`);
 			setSelectedEvents([]);
 		} catch (err) {
 			console.error('Error deleting events:', err);
@@ -132,7 +141,8 @@ function ListEvents() {
 				<div className='flex flex-row items-center justify-between'>
 					<div className='flex flex-col'>
 						<div className='font-dm text-2xl'>
-							{filter.charAt(0).toUpperCase() + filter.slice(1)} Events ({filteredEvents.length})
+							{filter.charAt(0).toUpperCase() + filter.slice(1)} Events (
+							{listLoading ? '…' : filteredEvents.length})
 						</div>
 						<div className='font-dm text-md'>Select an event to edit</div>
 					</div>
@@ -140,10 +150,7 @@ function ListEvents() {
 
 				<div className={`flex flex-col space-y-1`}>
 					<div className='flex flex-row justify-between'>
-						<Search
-							searchTerm={searchTerm}
-							setSearchTerm={setSearchTerm}
-						/>
+						<Search searchTerm={searchTerm} setSearchTerm={setSearchTerm} />
 						<div className='flex space-x-1 items-center h-[32px]'>
 							<div
 								onClick={handleDeleteSelectedEvents}
@@ -178,11 +185,7 @@ function ListEvents() {
 						</div>
 					</div>
 
-					<Filter
-						filter={filter}
-						setFilter={setFilter}
-						filterOptions={filterOptions}
-					/>
+					<Filter filter={filter} setFilter={setFilter} filterOptions={filterOptions} />
 				</div>
 				<div
 					onClick={() => {
@@ -190,7 +193,7 @@ function ListEvents() {
 						setSelectedEvents(
 							allSelected
 								? [] // Deselect all
-								: filteredEvents.map((event) => event.id) // Select all filtered
+								: filteredEvents.map((event) => event.id), // Select all filtered
 						);
 					}}
 					className={`font-dm text-darkred hover:opacity-50 cursor-pointer  select-none`}>
@@ -199,18 +202,27 @@ function ListEvents() {
 			</div>
 
 			{/* Event List */}
-			<div className='my-2 flex flex-col space-y-4 min-h-[800px] w-full relative pl-[10px] pr-[30px]'>
-				{filteredEvents.length > 0 ? (
+			<div className='entry-list my-2 flex flex-col space-y-4 min-h-[800px] w-full relative pl-[10px] pr-[30px]'>
+				{error ? (
+					<p role='alert'>Could not load events: {error}</p>
+				) : listLoading ? (
+					<EntrySkeleton label='events' />
+				) : filteredEvents.length > 0 ? (
 					filteredEvents.map((event) => (
-						<div
-							key={event.id}
-							className='flex relative left-0 items-center justify-start'>
-							<SkewedSelectToggle
-								id={event.id}
-								selectedList={selectedEvents}
-								setSelectedList={setSelectedEvents}
+						<div key={event.id} className='entry-list-row flex items-center justify-start'>
+							<div className='absolute -left-7 top-8'>
+								<SkewedSelectToggle
+									id={event.id}
+									selectedList={selectedEvents}
+									setSelectedList={setSelectedEvents}
+								/>
+							</div>
+							<EventItem event={event} eventDates={eventDatesMap[event.id] || []} />
+							<EntryActions
+								kind='event'
+								entry={event}
+								onArchive={() => updateEvent(event.id, { ...event, isArchived: !event.isArchived })}
 							/>
-							<EventItem event={event} />
 						</div>
 					))
 				) : (

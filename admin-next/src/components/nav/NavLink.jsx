@@ -12,7 +12,7 @@ function NavLink({ link, onHover }) {
 		<Link
 			href={link.to}
 			onMouseEnter={onHover}
-			className={`group font-dm w-[100px] text-bkg h-full px-2 text-center items-center flex bg-red ${
+			className={`group font-dm min-w-[100px] w-auto shrink-0 whitespace-nowrap text-bkg h-full px-2 text-center items-center flex bg-red ${
 				isActive ? 'underline underline-offset-4' : ''
 			}`}>
 			<div className='w-full'>

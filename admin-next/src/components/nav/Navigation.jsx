@@ -1,4 +1,5 @@
 'use client';
+import { useDialog } from '@/contexts/DialogContext';
 
 import React, { useState } from 'react';
 import Image from 'next/image';
@@ -9,11 +10,12 @@ import NavLinkDropdown from './NavLinkDropdown';
 import { FaUserCircle } from 'react-icons/fa';
 
 function Navigation() {
+	const { confirmAction } = useDialog();
 	const { isAuthenticated, logout, user } = useAuth();
 	const [activeDropdown, setActiveDropdown] = useState(null);
 
-	const handleLogoutClick = () => {
-		const confirmed = window.confirm('Are you sure you want to log out?');
+	const handleLogoutClick = async () => {
+		const confirmed = await confirmAction('Are you sure you want to log out?');
 		if (confirmed) logout();
 	};
 
@@ -55,9 +57,6 @@ function Navigation() {
 							/>
 						</Link>
 					</div>
-					<h3 className='absolute -bottom-14 -left-8 text-darkred font-newb text-xl bg-bkg'>
-						Admin Dashboard
-					</h3>
 				</div>
 
 				{/* Links */}
@@ -96,7 +95,7 @@ function Navigation() {
 							{user && (
 								<NavLinkDropdown
 									title={
-										<div className='flex items-center space-x-2 text-darkred'>
+										<div className='flex items-center space-x-2 text-accent'>
 											<FaUserCircle size={20} />
 											<span>{user.username}</span>
 										</div>

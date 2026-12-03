@@ -9,14 +9,16 @@ export default function Filter({ filter, setFilter, filterOptions }) {
 			<div className='relative z-10 overflow-x-auto whitespace-nowrap px-4'>
 				<div className='flex font-dm text-sm space-x-2'>
 					{filterOptions.map((option) => (
-						<div
+						<button
+							type='button'
+							aria-pressed={filter === option}
 							key={option}
 							onClick={() => setFilter(option)}
-							className={`clickable-l-skew transition px-3 py-1 ${
-								filter === option ? 'bg-red text-bkg-tp' : 'text-darkred/50'
+							className={`transition px-3 py-1 cursor-pointer ${
+								filter === option ? 'text-red underline underline-offset-4' : 'text-darkred/80'
 							}`}>
-							<div className='skew-r'>{option.charAt(0).toUpperCase() + option.slice(1)}</div>
-						</div>
+							{option.charAt(0).toUpperCase() + option.slice(1)}
+						</button>
 					))}
 				</div>
 			</div>

@@ -1,6 +1,8 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { FaCheck, FaMinus, FaPlus, FaSearch, FaTrash } from 'react-icons/fa';
+import { FaCheck, FaMinus, FaSearch, FaTrash } from 'react-icons/fa';
 import ImageWithDimensions from './ImageWithDimensions';
+import Modal from './Modal';
+import { useDialog } from '@/contexts/DialogContext';
 
 export default function SelectImageDropdown({
 	label,
@@ -16,212 +18,166 @@ export default function SelectImageDropdown({
 	folderFilter,
 	toggleableActive = false,
 	uploadError,
+	pickerOnly = false,
+	onClose,
 }) {
-	const [enabled, setEnabled] = useState(false);
+	const [enabled, setEnabled] = useState(pickerOnly);
 	const [selectedImage, setSelectedImage] = useState(initialSelectedImage);
 	const [searchTerm, setSearchTerm] = useState('');
-	const [imageLoadFailed, setImageLoadFailed] = useState(false); // ✅
-	const dropdownRef = useRef(null);
+	const [imageLoadFailed, setImageLoadFailed] = useState(false);
 	const fileInputRef = useRef(null);
-
+	const { confirmAction } = useDialog();
 	useEffect(() => {
 		setSelectedImage(initialSelectedImage);
 	}, [initialSelectedImage]);
-
-	useEffect(() => {
-		const handleClickOutside = (event) => {
-			if (dropdownRef.current && !dropdownRef.current.contains(event.target)) {
-				setEnabled(false);
-			}
-		};
-		document.addEventListener('mousedown', handleClickOutside);
-		return () => document.removeEventListener('mousedown', handleClickOutside);
-	}, []);
-
-	const handleFileChange = (e) => {
-		if (e.target.files && e.target.files[0]) {
-			onFileSelect && onFileSelect(e.target.files[0]);
-		}
+	const close = () => {
+		setEnabled(false);
+		onClose?.();
 	};
-
-	const getFilename = (item) => {
-		const fullPath = typeof item === 'string' ? item : item.filePath;
-		return fullPath.split('/').pop();
-	};
-	const filteredUploads = Array.isArray(availableUploads)
-		? availableUploads.filter((item) => {
-				const originalPath = typeof item === 'string' ? item : item.filePath;
-				const filename = getFilename(item);
-				const matchesFolder = folderFilter ? originalPath.startsWith(folderFilter) : true;
-				const matchesSearch = filename.toLowerCase().includes(searchTerm.toLowerCase());
-				return matchesFolder && matchesSearch;
-		  })
-		: [];
-
+	const filteredUploads = (Array.isArray(availableUploads) ? availableUploads : []).filter(
+		(item) => {
+			const path = typeof item === 'string' ? item : item.filePath;
+			return (
+				path &&
+				(!folderFilter || path.startsWith(folderFilter)) &&
+				path.split('/').pop().toLowerCase().includes(searchTerm.toLowerCase())
+			);
+		},
+	);
 	return (
 		<>
-			<div
-				ref={dropdownRef}
-				className={`${
-					enabled ? '' : 'relative'
-				} flex flex-col w-full items-center justify-center text-center`}>
-				{/* clickable image preview */}
-				<div
-					className='font-dm relative border-l-4 border-red bg-tp clickable h-[100px] w-full items-center justify-center flex'
-					onClick={() => setEnabled(true)}>
-					{selectedImage ? (
-						<ImageWithDimensions
-							src={selectedImage}
-							alt='Selected'
-							imgClassName='w-full h-full object-cover'
-							onError={() => setImageLoadFailed(true)}
-							onLoad={() => setImageLoadFailed(false)}
-						/>
-					) : (
-						<div className='ml-2 w-full items-center text-black/50'>Select image...</div>
-					)}
-				</div>
-
-				{/* Control icons */}
-				<div className='flex flex-row absolute -top-0 -right-0 space-x-1 outline-4 bg-bkg outline-bkg'>
-					{toggleableActive && active ? (
-						<>
-							<div className='bg-green-500 p-1 cursor-default'>
-								<FaCheck
-									size={12}
-									className='text-bkg'
-								/>
-							</div>
-							{(!selectedImage || imageLoadFailed || !disableRemove) && (
-								<div className='bg-red p-1 clickable '>
-									<FaTrash
-										size={12}
-										onClick={(e) => {
-											e.stopPropagation();
-											onRemoveImage();
-										}}
-										className='text-bkg'
-									/>
-								</div>
-							)}
-						</>
-					) : (
-						<>
-							{toggleableActive && selectedImage && (
-								<div className='bg-gray-500 p-1 clickable '>
-									<FaMinus
-										size={12}
-										onClick={(e) => {
-											e.stopPropagation();
-											onSelectActive && onSelectActive();
-										}}
-										className='text-bkg'
-									/>
-								</div>
-							)}
-							{(!selectedImage || imageLoadFailed || !disableRemove) && (
-								<div className='bg-red p-1 clickable '>
-									<FaTrash
-										size={12}
-										onClick={(e) => {
-											e.stopPropagation();
-											onRemoveImage();
-										}}
-										className='text-bkg'
-									/>
-								</div>
-							)}
-						</>
-					)}
-				</div>
-
-				{/* File input */}
-				<input
-					type='file'
-					accept='image/*'
-					ref={fileInputRef}
-					style={{ display: 'none' }}
-					onChange={handleFileChange}
-				/>
-				{/* Dropdown list */}
-				{enabled && (
-					<div className='absolute w-[360px] max-h-[200px] left-1/2 -translate-x-1/2 md:left-auto translate-y-[100px] z-30 overflow-hidden flex flex-col space-y-2 bg-bkg border-l-4 border-red pb-2  px-4'>
-						<div className='sticky top-0 z-10 border-b-4 border-darkred/10 flex-col items-center space-y-2 py-2  bg-bkg'>
-							<div className='flex flex-row w-full justify-between'>
-								<span className='font-dm text-sm text-black'>{label}</span>
-
+			{!pickerOnly && (
+				<div className='relative flex flex-col w-full items-center text-center'>
+					<button
+						type='button'
+						aria-label={`Choose ${label || 'image'}`}
+						className='font-dm relative border-l-4 border-red bg-tp clickable h-[100px] w-full flex items-center justify-center'
+						onClick={() => setEnabled(true)}>
+						{selectedImage ? (
+							<ImageWithDimensions
+								src={selectedImage}
+								alt='Selected'
+								imgClassName='w-full h-full object-cover'
+								onError={() => setImageLoadFailed(true)}
+								onLoad={() => setImageLoadFailed(false)}
+							/>
+						) : (
+							<span className='text-black/50'>Select image...</span>
+						)}
+					</button>
+					<div className='flex absolute top-0 right-0 gap-1 outline-4 bg-bkg outline-bkg'>
+						{toggleableActive &&
+							selectedImage &&
+							(active ? (
+								<span
+									aria-label='Selected thumbnail'
+									className='bg-green-700 size-8 flex items-center justify-center text-bkg'>
+									<FaCheck size={16} aria-hidden='true' />
+								</span>
+							) : (
 								<button
 									type='button'
-									className='font-dm clickable'
-									onClick={() => {
-										fileInputRef.current && fileInputRef.current.click();
-									}}>
-									<p className='text-sm text-red'>Add Image</p>
+									aria-label='Use as thumbnail'
+									onClick={onSelectActive}
+									className='bg-gray-500 size-8 flex items-center justify-center text-bkg clickable'>
+									<FaMinus size={16} aria-hidden='true' />
 								</button>
-							</div>
-
-							<div className='flex space-x-2 w-full items-center'>
-								<input
-									type='text'
-									value={searchTerm}
-									onChange={(e) => setSearchTerm(e.target.value)}
-									className='font-dm border-l-4 w-full placeholder:text-black/50 border-red px-2 outline-none bg-transparent'
-									placeholder='Search...'
-								/>
-								<FaSearch
-									size={14}
-									className='text-black/50'
-								/>
-							</div>
-
-							{uploadError && (
-								<div className='text-xs text-start text-red font-dm italic'>
-									ERROR: {uploadError}
-								</div>
-							)}
-						</div>
-
-						{filteredUploads.length > 0 ? (
-							<div className='grid grid-cols-3 gap-1 overflow-y-auto '>
-								{filteredUploads.map((item, idx) => {
-									const filename = getFilename(item);
-									const filePath = `${process.env.NEXT_PUBLIC_API_BASE_URL}/media/images/${filename}`;
-
-									return (
-										<div
-											key={idx}
-											className='border-2 border-red p-1 '>
-											<div className='relative'>
-												<img
-													src={filePath}
-													alt={`upload-${idx}`}
-													className='object-cover h-24 w-full clickable hover:opacity-75'
-													onClick={() => {
-														setSelectedImage(filePath);
-														onSelectedImageChange && onSelectedImageChange(filePath);
-														setEnabled(false);
-													}}
-												/>
-												<FaPlus
-													className='absolute top-0 right-0 rotate-45 text-bkg outline-2 outline-red bg-red clickable hover:opacity-75  '
-													onClick={(e) => {
-														e.stopPropagation();
-														handleDeleteImage && handleDeleteImage(filename);
-													}}
-												/>
-											</div>
-										</div>
-									);
-								})}
-							</div>
-						) : (
-							<div className='text-center text-xs text-darkred font-dm italic'>
-								No images found.
-							</div>
+							))}
+						{(!selectedImage || imageLoadFailed || !disableRemove) && (
+							<button
+								type='button'
+								aria-label='Remove image'
+								onClick={onRemoveImage}
+								className='bg-red text-bkg size-8 flex items-center justify-center clickable'>
+								<FaTrash size={16} aria-hidden='true' />
+							</button>
 						)}
 					</div>
-				)}
-			</div>
+				</div>
+			)}
+			<input
+				type='file'
+				accept='image/*'
+				ref={fileInputRef}
+				className='hidden'
+				onChange={async (event) => {
+					const file = event.target.files?.[0];
+					event.target.value = '';
+					if (!file) return;
+					const path = await onFileSelect?.(file);
+					if (path) {
+						const url = `${process.env.NEXT_PUBLIC_API_BASE_URL}/media/images/${path.split('/').pop()}`;
+						setSelectedImage(url);
+						onSelectedImageChange?.(url);
+						close();
+					}
+				}}
+			/>
+			{enabled && (
+				<Modal title={label || 'Choose image'} onClose={close} wide>
+					<div className='flex justify-between items-center gap-3'>
+						<button
+							type='button'
+							className='text-red underline'
+							onClick={() => fileInputRef.current?.click()}>
+							Upload image
+						</button>
+						<button type='button' className='text-darkred underline' onClick={close}>
+							Close
+						</button>
+					</div>
+					<label className='flex items-center gap-2 bg-tp px-3 py-2'>
+						<span className='sr-only'>Search images</span>
+						<input
+							value={searchTerm}
+							onChange={(event) => setSearchTerm(event.target.value)}
+							className='min-w-0 w-full outline-none'
+							placeholder='Search images…'
+						/>
+						<FaSearch aria-hidden='true' />
+					</label>
+					{uploadError && (
+						<p role='alert' className='text-red'>
+							{uploadError}
+						</p>
+					)}
+					<div className='grid grid-cols-2 sm:grid-cols-3 gap-3 max-h-[60vh] overflow-y-auto overscroll-contain'>
+						{filteredUploads.map((item) => {
+							const path = typeof item === 'string' ? item : item.filePath;
+							const filename = path.split('/').pop();
+							const url = `${process.env.NEXT_PUBLIC_API_BASE_URL}/media/images/${filename}`;
+							return (
+								<div key={path} className='relative border-2 border-red'>
+									<button
+										type='button'
+										aria-label={`Select ${filename}`}
+										className='block w-full'
+										onClick={() => {
+											setSelectedImage(url);
+											onSelectedImageChange?.(url);
+											close();
+										}}>
+										<img src={url} alt={filename} className='object-cover aspect-[4/3] w-full' />
+									</button>
+									{handleDeleteImage && (
+										<button
+											type='button'
+											aria-label={`Delete ${filename}`}
+											className='absolute top-0 right-0 bg-red text-bkg p-1 cursor-pointer transition-colors duration-150 hover:bg-darkred hover:text-accent focus-visible:bg-darkred focus-visible:text-accent focus-visible:outline-2 focus-visible:outline-accent'
+											onClick={async () => {
+												if (await confirmAction(`Permanently delete image "${filename}"?`))
+													await handleDeleteImage(filename);
+											}}>
+											<FaTrash size={14} aria-hidden='true' />
+										</button>
+									)}
+								</div>
+							);
+						})}
+					</div>
+					{!filteredUploads.length && <p className='text-darkred'>No images found.</p>}
+				</Modal>
+			)}
 		</>
 	);
 }

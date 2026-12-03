@@ -19,7 +19,7 @@ function NavLinkDropdown({ title, links, isActive, onHover, doUnderline }) {
 	return (
 		<div
 			onMouseEnter={onHover}
-			className='group relative cursor-pointer font-dm text-bkg h-full flex justify-center text-center w-[100px] items-center'>
+			className='group relative cursor-pointer font-dm text-bkg h-full flex justify-center text-center min-w-[100px] w-auto shrink-0 whitespace-nowrap items-center'>
 			<div
 				className={`px-2 ${
 					isAnyChildActive ? (doUnderline ? 'underline underline-offset-8' : '') : ''

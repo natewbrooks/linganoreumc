@@ -1,3 +1,6 @@
+import useFormHistory from '@/hooks/useFormHistory';
+import EditToolbar from '@/components/ui/EditToolbar';
+import { useDialog } from '@/contexts/DialogContext';
 import React, { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { useEvents } from '../../contexts/EventsContext';
@@ -9,6 +12,7 @@ import SelectEventDays from './SelectEventDays';
 import RichTextEditor from '../ui/RichTextEditor';
 
 function EventForm({ mode = 'create', initialData = null, setParentEventID = null }) {
+	const { showAlert } = useDialog();
 	const router = useRouter();
 	const {
 		events,
@@ -32,7 +36,21 @@ function EventForm({ mode = 'create', initialData = null, setParentEventID = nul
 	const [dateTimeData, setDateTimeData] = useState([]);
 	const [eventID, setEventID] = useState(null);
 	const [eventImages, setEventImages] = useState([]);
-	const originalRecurringRef = useRef([]);
+	const originalDateIDsRef = useRef([]);
+	const savedImagesRef = useRef(initialData?.eventImages || []);
+
+	const [saving, setSaving] = useState(false);
+	const history = useFormHistory(
+		{ title, description, isRecurring, isFeatured, dateTimeData },
+		(snapshot) => {
+			setTitle(snapshot.title);
+			setDescription(snapshot.description);
+			setIsRecurring(snapshot.isRecurring);
+			setIsFeatured(snapshot.isFeatured);
+			setDateTimeData(snapshot.dateTimeData);
+		},
+		mode === 'edit' && Boolean(eventID),
+	);
 
 	useEffect(() => {
 		if (mode === 'edit' && initialData) {
@@ -42,15 +60,15 @@ function EventForm({ mode = 'create', initialData = null, setParentEventID = nul
 			setIsFeatured(initialData.isFeatured || false);
 			setEventID(initialData.id || null);
 
-			if (initialData.eventDateData) {
+			if (initialData.eventDateData?.length) {
 				const converted = initialData.eventDateData.map((dateEntry) => {
 					const times =
 						(dateEntry.times || []).length > 0
 							? dateEntry.times.map((t) =>
 									typeof t === 'string'
 										? { startTime: t, endTime: '' }
-										: { startTime: t.startTime, endTime: t.endTime }
-							  )
+										: { startTime: t.startTime, endTime: t.endTime },
+								)
 							: [{ startTime: '', endTime: '' }];
 
 					return {
@@ -63,9 +81,7 @@ function EventForm({ mode = 'create', initialData = null, setParentEventID = nul
 
 				setDateTimeData(converted);
 
-				if (initialData.isRecurring) {
-					originalRecurringRef.current = converted.map((d) => d.eventDateID).filter(Boolean);
-				}
+				originalDateIDsRef.current = converted.map((d) => d.eventDateID).filter(Boolean);
 			} else {
 				setDateTimeData([{ date: '', times: [{ startTime: '', endTime: '' }] }]);
 			}
@@ -103,28 +119,34 @@ function EventForm({ mode = 'create', initialData = null, setParentEventID = nul
 
 	const handleSubmit = async (e) => {
 		e.preventDefault();
+		if (saving) return;
 
 		if (!title || !description || dateTimeData.some((d) => !d.date)) {
-			alert('Please fill in title, description, and all date fields.');
+			await showAlert('Please fill in title, description, and all date fields.');
 			return;
 		}
 
-		const hasAtLeastOneTime = dateTimeData.some(
-			(d) => Array.isArray(d.times) && d.times.some((t) => (t?.startTime?.trim?.() || '') !== '')
-		);
+		const hasAtLeastOneTime =
+			dateTimeData.length > 0 &&
+			dateTimeData.every(
+				(d) => Array.isArray(d.times) && d.times.some((t) => (t?.startTime?.trim?.() || '') !== ''),
+			);
 
 		if (!hasAtLeastOneTime) {
-			alert('At least one time must be set for this event.');
+			await showAlert('Add at least one date and a start time for every date.');
 			return;
 		}
 
+		setSaving(true);
 		try {
 			const titleExists = events.some(
-				(event) => event.title.toLowerCase() === title.trim().toLowerCase()
+				(event) => event.title.toLowerCase() === title.trim().toLowerCase(),
 			);
 
 			if (mode === 'create' && titleExists) {
-				alert('An event with this title already exists. Please choose a different title.');
+				await showAlert(
+					'An event with this title already exists. Please choose a different title.',
+				);
 				return;
 			}
 
@@ -134,11 +156,9 @@ function EventForm({ mode = 'create', initialData = null, setParentEventID = nul
 				.map((dateObj) => ({
 					...dateObj,
 					isCancelled: !!dateObj.isCancelled,
-					times: [...dateObj.times].sort((a, b) => {
-						const timeA = new Date(`1970-01-01T${a.startTime || '00:00'}:00`).getTime();
-						const timeB = new Date(`1970-01-01T${b.startTime || '00:00'}:00`).getTime();
-						return timeA - timeB;
-					}),
+					times: [...dateObj.times].sort((a, b) =>
+						(a.startTime || '').localeCompare(b.startTime || ''),
+					),
 				}));
 
 			setDateTimeData(sortedDateTimeData);
@@ -147,7 +167,7 @@ function EventForm({ mode = 'create', initialData = null, setParentEventID = nul
 
 			if (mode === 'create') {
 				if (!eventID) {
-					alert('Event ID not initialized.');
+					await showAlert('Event ID not initialized.');
 					return;
 				}
 				// Update draft to finalize it
@@ -167,26 +187,17 @@ function EventForm({ mode = 'create', initialData = null, setParentEventID = nul
 				});
 			}
 
-			if (isRecurring && mode === 'edit') {
-				const updatedEventDateIDs = sortedDateTimeData.map((d) => d.eventDateID).filter(Boolean);
-				const deletedDateIDs = originalRecurringRef.current.filter(
-					(originalID) => !updatedEventDateIDs.includes(originalID)
-				);
-				for (const id of deletedDateIDs) {
-					await deleteEventDate(id);
-				}
-			}
-
-			for (const { date, times, isCancelled = false, eventDateID } of sortedDateTimeData) {
+			for (const dateEntry of sortedDateTimeData) {
+				const { date, times, isCancelled = false, eventDateID } = dateEntry;
 				let finalDateID = eventDateID;
 
 				if (!eventDateID) {
 					const newDate = await createEventDate(finalEventID, date, isCancelled);
 					if (!newDate || !newDate.eventDateID) {
-						console.error('Failed to create new event date');
-						continue;
+						throw new Error('Could not save the new date. Existing dates were kept.');
 					}
 					finalDateID = newDate.eventDateID;
+					dateEntry.eventDateID = finalDateID;
 				} else {
 					await updateEventDate(eventDateID, date, isCancelled);
 					await deleteEventTimes(eventDateID);
@@ -198,6 +209,16 @@ function EventForm({ mode = 'create', initialData = null, setParentEventID = nul
 					} else {
 						console.error('Invalid data for creating event time:', { finalDateID, startTime });
 					}
+				}
+			}
+
+			if (mode === 'edit') {
+				const updatedEventDateIDs = sortedDateTimeData.map((d) => d.eventDateID).filter(Boolean);
+				const deletedDateIDs = originalDateIDsRef.current.filter(
+					(originalID) => !updatedEventDateIDs.includes(originalID),
+				);
+				for (const id of deletedDateIDs) {
+					await deleteEventDate(id);
 				}
 			}
 
@@ -218,116 +239,149 @@ function EventForm({ mode = 'create', initialData = null, setParentEventID = nul
 				}
 			}
 
-			alert(mode === 'create' ? 'Event created successfully!' : 'Event updated successfully!');
-			router.push('/events');
+			originalDateIDsRef.current = sortedDateTimeData
+				.map((entry) => entry.eventDateID)
+				.filter(Boolean);
+			savedImagesRef.current = eventImages;
+			setDateTimeData(sortedDateTimeData);
+			history.markSaved({
+				title,
+				description,
+				isRecurring,
+				isFeatured,
+				dateTimeData: sortedDateTimeData,
+			});
+
+			await showAlert(
+				mode === 'create' ? 'Event created successfully!' : 'Event updated successfully!',
+			);
+			if (mode === 'create') router.push('/events');
 		} catch (err) {
 			console.error(err);
-			alert('Error occurred while saving the event.');
+			await showAlert('Error occurred while saving the event.');
+		} finally {
+			setSaving(false);
 		}
 	};
 
 	return (
 		<div className='w-full'>
-			<form
-				className='flex flex-col font-dm px-4 min-h-[800px] pb-12'
-				onSubmit={handleSubmit}>
-				<div className='flex flex-col '>
-					<span className='font-dm text-md'>Details</span>
-					<div className='flex flex-col space-y-2 md:px-4 py-3'>
-						<TextInput
-							title='Title'
-							toggleHeader={true}
-							value={title}
-							type='text'
-							maxLength={40}
-							onChange={(e) => setTitle(e.target.value)}
+			<form className='flex flex-col font-dm px-4 min-h-[800px] pb-12' onSubmit={handleSubmit}>
+				<fieldset disabled={saving} className='contents'>
+					{mode === 'edit' && (
+						<EditToolbar
+							kind='Event'
+							history={history}
+							saving={saving}
+							dirty={
+								history.dirty ||
+								JSON.stringify(eventImages) !== JSON.stringify(savedImagesRef.current)
+							}
 						/>
-						{/* <BodyTextInput
+					)}
+					<div className='flex flex-col '>
+						<span className='font-dm text-md'>Details</span>
+						<div className='flex flex-col space-y-2 md:px-4 py-3'>
+							<TextInput
+								title='Title'
+								toggleHeader={true}
+								value={title}
+								type='text'
+								maxLength={40}
+								onChange={(e) => setTitle(e.target.value)}
+							/>
+							{/* <BodyTextInput
 							title='Description'
 							value={description}
 							maxLength={110}
 							onChange={(e) => setDescription(e.target.value)}
 						/> */}
-						<RichTextEditor
-							title={`Description`}
-							value={description}
-							onChange={setDescription}
-						/>
-						<div className='flex w-full items-center justify-end space-x-2 mt-2 text-sm'>
-							<input
-								type='checkbox'
-								checked={isRecurring}
-								onChange={(e) => setIsRecurring(e.target.checked)}
-								className='accent-red'
-							/>
-							<label>Recurring Event?</label>
-						</div>
-						<div className='flex w-full items-center justify-end space-x-2 mt-2 text-sm'>
-							<input
-								type='checkbox'
-								checked={isFeatured}
-								onChange={(e) => setIsFeatured(e.target.checked)}
-								className='accent-red'
-							/>
-							<label>Featured Event?</label>
+							<RichTextEditor title={`Description`} value={description} onChange={setDescription} />
+							<div className='flex flex-row flex-wrap items-center gap-x-6 gap-y-3 mt-2'>
+								<div className='flex items-center gap-2 text-sm'>
+									<input
+										type='checkbox'
+										id='recurring-event'
+										checked={isRecurring}
+										onChange={(e) => setIsRecurring(e.target.checked)}
+										className='event-option-checkbox'
+									/>
+									<label htmlFor='recurring-event' className='cursor-pointer'>
+										Recurring Event?
+									</label>
+								</div>
+								<div className='flex items-center gap-2 text-sm'>
+									<input
+										type='checkbox'
+										id='featured-event'
+										checked={isFeatured}
+										onChange={(e) => setIsFeatured(e.target.checked)}
+										className='event-option-checkbox'
+									/>
+									<label htmlFor='featured-event' className='cursor-pointer'>
+										Featured Event?
+									</label>
+								</div>
+							</div>
 						</div>
 					</div>
-				</div>
 
-				<div className='flex flex-col space-y-3'>
-					<span className='font-dm text-md'>Dates & Times</span>
+					<div className='flex flex-col space-y-3'>
+						<span className='font-dm text-md'>Dates & Times</span>
 
-					{!isRecurring ? (
-						<>
-							<div className='flex flex-col space-y-4 ml-4 mr-6 md:px-4'>
-								<DateTimeFields
-									dateTimeData={dateTimeData}
-									setDateTimeData={setDateTimeData}
-									deleteEventDate={deleteEventDate}
+						{!isRecurring ? (
+							<>
+								<div className='flex flex-col space-y-4 max-w-xl'>
+									<DateTimeFields
+										dateTimeData={dateTimeData}
+										setDateTimeData={setDateTimeData}
+										deleteEventDate={deleteEventDate}
+									/>
+								</div>
+							</>
+						) : (
+							<SelectEventDays
+								dateTimeData={dateTimeData}
+								setDateTimeData={setDateTimeData}
+								deleteEventDate={deleteEventDate}
+							/>
+						)}
+					</div>
+
+					{eventID && (
+						<div className='flex flex-col mt-6'>
+							<span className='font-dm text-md'>Event Images</span>
+							<span className='font-dm text-xs md:text-sm text-black'>
+								* Checked image determines the event thumbnail
+							</span>
+
+							<div className='flex flex-col space-y-4 md:px-4 py-3'>
+								<SelectEventImages
+									eventID={eventID}
+									eventImages={eventImages}
+									onChangeEventImages={setEventImages}
 								/>
 							</div>
-						</>
-					) : (
-						<SelectEventDays
-							dateTimeData={dateTimeData}
-							setDateTimeData={setDateTimeData}
-							deleteEventDate={deleteEventDate}
-						/>
-					)}
-				</div>
-
-				{eventID && (
-					<div className='flex flex-col mt-6'>
-						<span className='font-dm text-md'>Event Images</span>
-						<span className='font-dm text-xs md:text-sm text-black'>
-							* Checked image determines the event thumbnail
-						</span>
-
-						<div className='flex flex-col space-y-4 md:px-4 py-3'>
-							<SelectEventImages
-								eventID={eventID}
-								eventImages={eventImages}
-								onChangeEventImages={setEventImages}
-							/>
 						</div>
-					</div>
-				)}
+					)}
 
-				<div className='flex w-full justify-end space-x-4 mt-8'>
-					<button
-						type='reset'
-						className='outline-none clickable px-3 py-1'
-						onClick={() =>
-							setDateTimeData([{ date: '', times: [{ startTime: '', endTime: '' }] }])
-						}>
-						Reset Fields
-					</button>
-					<button
-						type='submit'
-						className='bg-red text-bkg px-3 py-1 outline-none clickable-r-skew'>
-						<div className={`skew-l`}>{mode === 'create' ? 'Create Event' : 'Update Event'}</div>
-					</button>
-				</div>
+					<div className='flex w-full justify-end space-x-4 mt-8'>
+						<button
+							type='reset'
+							className='outline-none clickable px-3 py-1'
+							onClick={() =>
+								setDateTimeData([{ date: '', times: [{ startTime: '', endTime: '' }] }])
+							}>
+							Reset Fields
+						</button>
+						<button
+							type='submit'
+							disabled={saving}
+							className='bg-red text-bkg px-3 py-1 outline-none clickable-r-skew'>
+							<div className={`skew-l`}>{mode === 'create' ? 'Create Event' : 'Update Event'}</div>
+						</button>
+					</div>
+				</fieldset>
 			</form>
 		</div>
 	);

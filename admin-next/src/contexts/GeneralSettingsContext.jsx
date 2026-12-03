@@ -24,13 +24,12 @@ export const GeneralSettingsProvider = ({ children }) => {
 	}, [base]);
 
 	// Update settings API
-	const updateGeneralSettings = (newSettings) => {
+	const updateGeneralSettings = async (newSettings) => {
+		const res = await axios.put(`${base}/admin/settings/general`, newSettings, {
+			withCredentials: true,
+		});
 		setGeneralSettings(newSettings);
-
-		axios
-			.put(`${base}/admin/settings/general`, newSettings, { withCredentials: true })
-			.then((res) => res.data)
-			.catch((err) => console.error('Error updating general settings:', err));
+		return res.data;
 	};
 
 	return (

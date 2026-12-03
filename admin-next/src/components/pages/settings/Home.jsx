@@ -1,4 +1,7 @@
 'use client';
+import useFormHistory from '@/hooks/useFormHistory';
+import EditToolbar from '@/components/ui/EditToolbar';
+import { useDialog } from '@/contexts/DialogContext';
 import React, { useState, useEffect } from 'react';
 import { useHomePageSettings } from '@/contexts/HomepageSettingsContext';
 
@@ -10,12 +13,15 @@ import UpcomingEvents from '@/components/home/UpcomingEvents';
 import SelectStainedGlassImages from '@/components/home/SelectStainedGlassImages';
 
 function HomePageSettingsAdmin() {
+	const { showAlert } = useDialog();
 	const { homepageSettings, loading, updateHomepageSettings } = useHomePageSettings();
 	const [settings, setSettings] = useState(null);
+	const [saving, setSaving] = useState(false);
+	const history = useFormHistory(settings, setSettings, Boolean(settings));
 
 	// Load from context into local state
 	useEffect(() => {
-		if (homepageSettings) {
+		if (homepageSettings && !settings) {
 			const defaultEvents = Array(4).fill({ eventID: '' }); // Ensure 4 slots
 			const overriddenEvents = homepageSettings.upcomingEvents?.events || [];
 			const upcomingEvents = [...overriddenEvents, ...defaultEvents].slice(0, 4); // Always keep 4 slots
@@ -105,8 +111,8 @@ function HomePageSettingsAdmin() {
 	};
 
 	// Save
-	const saveSettings = () => {
-		if (!settings) return;
+	const saveSettings = async () => {
+		if (!settings || saving || !history.dirty) return;
 		const updatedSettings = {
 			header: {
 				images: settings.headerImages,
@@ -154,8 +160,18 @@ function HomePageSettingsAdmin() {
 				images: settings.stainedGlassImages,
 			},
 		};
-		updateHomepageSettings(updatedSettings);
-		alert('Settings saved');
+		setSaving(true);
+		try {
+			await updateHomepageSettings(updatedSettings);
+			history.markSaved(settings);
+			await showAlert('Settings saved successfully.');
+		} catch (error) {
+			await showAlert(
+				error.response?.data?.error || 'Could not save settings. Your edits are still here.',
+			);
+		} finally {
+			setSaving(false);
+		}
 	};
 
 	if (loading || !settings) {
@@ -167,8 +183,14 @@ function HomePageSettingsAdmin() {
 	}
 
 	return (
-		<div className='flex flex-col mb-12 px-2'>
-			<h2 className='font-dm text-2xl'>Home Page Settings</h2>
+		<fieldset disabled={saving} className='flex flex-col pb-40 px-2'>
+			<EditToolbar
+				title='Home Page Settings'
+				history={history}
+				saving={saving}
+				onSave={saveSettings}
+				saveLabel='Save Settings'
+			/>
 
 			<div className='flex flex-col space-y-8 pt-4'>
 				{/* SELECT HEADER IMAGES */}
@@ -261,12 +283,13 @@ function HomePageSettingsAdmin() {
 
 				{/* SAVE BUTTON */}
 				<button
-					className='bg-red w-fit px-2 font-dm text-bkg'
+					className='bg-red w-fit self-center mx-auto mt-8 px-10 py-3 text-xl font-dm text-bkg disabled:opacity-50'
+					disabled={saving || !history.dirty}
 					onClick={saveSettings}>
 					Save Settings
 				</button>
 			</div>
-		</div>
+		</fieldset>
 	);
 }
 

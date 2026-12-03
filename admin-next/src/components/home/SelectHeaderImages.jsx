@@ -30,8 +30,6 @@ export default function SelectHeaderImages({ headerImages = [], onChangeHeaderIm
 	const uploadHandler = async (file) => {
 		const uploadedPath = await uploadHeaderImage(file);
 		if (uploadedPath) {
-			const newEntry = { filePath: uploadedPath };
-			setAvailableUploads((prev) => [...prev, newEntry]);
 			return uploadedPath;
 		}
 		return null;

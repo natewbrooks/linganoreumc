@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import SelectImageDropdown from '../ui/SelectImageDropdown';
 import { FaPlus } from 'react-icons/fa6';
 
@@ -14,23 +14,18 @@ export default function SelectImageGrid({
 	toggleableActive = false,
 	showDeleteButton = true,
 	onToggleActive,
+	onAddImage,
+	onRemoveImage,
+	busy = false,
 }) {
-	const [imageFile, setImageFile] = useState(null);
+	const [adding, setAdding] = useState(false);
+	const [uploading, setUploading] = useState(false);
 	const [uploadError, setUploadError] = useState('');
 
-	useEffect(() => {
-		if (imageFile) handleUpload();
-	}, [imageFile]);
-
-	const handleFileSelect = (file) => {
-		if (file) {
-			setUploadError('');
-			setImageFile(file);
-		}
-	};
-
-	const handleUpload = async () => {
-		if (!imageFile) return;
+	const handleFileSelect = async (imageFile) => {
+		if (!imageFile || uploading) return;
+		setUploadError('');
+		setUploading(true);
 
 		try {
 			let uploadedPath = null;
@@ -42,6 +37,7 @@ export default function SelectImageGrid({
 				formData.append('image', imageFile);
 				const res = await fetch(uploadEndpoint, {
 					method: 'POST',
+					credentials: 'include',
 					body: formData,
 				});
 				const data = await res.json();
@@ -50,33 +46,23 @@ export default function SelectImageGrid({
 
 			if (uploadedPath) {
 				setAvailableUploads((prev) => {
-					const exists = prev.some(
-						(item) => (typeof item === 'string' ? item : item.filePath) === uploadedPath
-					);
-					return exists ? prev : [...prev, { filePath: uploadedPath }];
+					return [
+						{ filePath: uploadedPath },
+						...prev.filter(
+							(item) => (typeof item === 'string' ? item : item.filePath) !== uploadedPath,
+						),
+					];
 				});
 
-				const updated = [...images];
-				const alreadyExists = updated.some((img) => img.url === uploadedPath);
-
-				if (!alreadyExists) {
-					const emptyIndex = updated.findIndex((img) => !img.url);
-					if (emptyIndex !== -1) {
-						updated[emptyIndex] = {
-							...updated[emptyIndex],
-							url: uploadedPath,
-						};
-					} else {
-						updated.push({ url: uploadedPath, active: false });
-					}
-					onChangeImages(updated);
-				}
-
-				setImageFile(null);
+				return uploadedPath;
+			} else {
+				throw new Error('Image upload failed. Please try again.');
 			}
 		} catch (error) {
 			console.error(`Error uploading ${label.toLowerCase()}:`, error);
-			setUploadError(error.message); // show user-friendly error
+			setUploadError(error.message);
+		} finally {
+			setUploading(false);
 		}
 	};
 
@@ -105,7 +91,8 @@ export default function SelectImageGrid({
 				`${process.env.NEXT_PUBLIC_API_BASE_URL}/admin/media/images/${filename}`,
 				{
 					method: 'DELETE',
-				}
+					credentials: 'include',
+				},
 			);
 			if (!response.ok) throw new Error('Failed to delete image');
 
@@ -115,22 +102,20 @@ export default function SelectImageGrid({
 				prev.filter((item) => {
 					const path = typeof item === 'string' ? item : item.filePath;
 					return path.split('/').pop() !== cleanName;
-				})
+				}),
 			);
 
 			const updated = images.filter((img) => img?.url?.split('/').pop() !== cleanName);
 			onChangeImages(updated);
 		} catch (error) {
-			console.error('Error deleting image:', error);
+			setUploadError(error.message || 'Could not delete image.');
 		}
 	};
 
 	return (
-		<div className='grid grid-cols-3 gap-2 w-full'>
+		<div className='grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2 w-full'>
 			{images.map((image, index) => (
-				<div
-					key={index}
-					className='flex items-center w-full'>
+				<div key={index} className='flex items-center w-full'>
 					<SelectImageDropdown
 						label={label}
 						availableUploads={availableUploads}
@@ -148,11 +133,14 @@ export default function SelectImageGrid({
 							updated[index] = { ...updated[index], url: selectedUrl };
 							onChangeImages(updated);
 						}}
-						onRemoveImage={() => removeImage(index)}
+						onRemoveImage={() => (onRemoveImage ? onRemoveImage(index) : removeImage(index))}
 						onFileSelect={handleFileSelect}
 						handleDeleteImage={handleDeleteImage}
 						active={!!image.active}
-						disableRemove={(toggleableActive && images.length === 1) || !showDeleteButton}
+						disableRemove={
+							busy ||
+							(!onRemoveImage && ((toggleableActive && images.length === 1) || !showDeleteButton))
+						}
 						onSelectActive={toggleableActive ? () => setActiveForIndex(index) : undefined}
 						folderFilter={folderFilter}
 						uploadError={uploadError}
@@ -160,10 +148,38 @@ export default function SelectImageGrid({
 				</div>
 			))}
 
+			{uploading && (
+				<p role='status' className='col-span-full'>
+					Uploading image…
+				</p>
+			)}
+			{uploadError && !adding && (
+				<p role='alert' className='col-span-full text-red'>
+					{uploadError}
+				</p>
+			)}
+			{adding && (
+				<SelectImageDropdown
+					pickerOnly
+					label={label}
+					availableUploads={availableUploads}
+					folderFilter={folderFilter}
+					onClose={() => setAdding(false)}
+					uploadError={uploadError}
+					onFileSelect={handleFileSelect}
+					handleDeleteImage={handleDeleteImage}
+					onSelectedImageChange={(url) => {
+						if (!images.some((image) => image.url?.split('/').pop() === url.split('/').pop()))
+							onChangeImages([...images, { url, active: toggleableActive && images.length === 0 }]);
+					}}
+				/>
+			)}
+
 			<button
 				type='button'
 				className='w-full h-full min-h-[100px] clickable flex items-center justify-center border-2 border-dashed border-darkred transition-all'
-				onClick={() => onChangeImages([...images, { url: '', active: false }])}>
+				disabled={busy || uploading}
+				onClick={() => (onAddImage ? onAddImage() : setAdding(true))}>
 				<div className='font-dm text-sm flex flex-row space-x-2 items-center justify-center w-full'>
 					<span>{`Add ${label}...`}</span>
 				</div>

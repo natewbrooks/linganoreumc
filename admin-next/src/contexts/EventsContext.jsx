@@ -1,12 +1,11 @@
 'use client';
-import React, { createContext, useState, useEffect, useContext } from 'react';
+import React, { createContext, useState, useEffect, useContext, useCallback } from 'react';
 import axios from 'axios';
 
 const EventsContext = createContext();
 
 export const EventsProvider = ({ children }) => {
 	const [events, setEvents] = useState([]);
-	const [eventDates, setEventDates] = useState([]);
 	const [loading, setLoading] = useState(true);
 	const [error, setError] = useState(null);
 	const base = process.env.NEXT_PUBLIC_API_BASE_URL;
@@ -18,65 +17,73 @@ export const EventsProvider = ({ children }) => {
 				setEvents(res.data);
 				setLoading(false);
 			})
-			.catch((err) => setError(err.message));
+			.catch((err) => setError(err.message))
+			.finally(() => setLoading(false));
 	}, [base]);
 
-	useEffect(() => {
-		axios
-			.get(`${base}/events/dates/all`)
-			.then((res) => setEventDates(res.data))
-			.catch((err) => setError(err.message));
-	}, [base]);
+	const fetchEventById = useCallback(
+		async (eventId) => {
+			try {
+				const res = await axios.get(`${base}/events/${eventId}`);
+				return res.data;
+			} catch (err) {
+				console.error(err);
+				setError(err.message);
+				throw err;
+			}
+		},
+		[base],
+	);
 
-	const fetchEventById = async (eventId) => {
-		try {
-			const res = await axios.get(`${base}/events/${eventId}`);
-			return res.data;
-		} catch (err) {
-			console.error(err);
-			setError(err.message);
-		}
-	};
+	const fetchEventDatesById = useCallback(
+		async (eventId) => {
+			try {
+				const res = await axios.get(`${base}/events/dates/${eventId}`);
+				return res.data;
+			} catch (err) {
+				console.error(err);
+				setError(err.message);
+				throw err;
+			}
+		},
+		[base],
+	);
 
-	const fetchEventDatesById = async (eventId) => {
-		try {
-			const res = await axios.get(`${base}/events/dates/${eventId}`);
-			return res.data;
-		} catch (err) {
-			console.error(err);
-			setError(err.message);
-		}
-	};
+	const fetchEventTimesByDateId = useCallback(
+		async (eventDateId) => {
+			try {
+				const res = await axios.get(`${base}/events/times/${eventDateId}`);
+				return res.data;
+			} catch (err) {
+				console.error(err);
+				setError(err.message);
+				throw err;
+			}
+		},
+		[base],
+	);
 
-	const fetchEventTimesByDateId = async (eventDateId) => {
-		try {
-			const res = await axios.get(`${base}/events/times/${eventDateId}`);
-			return res.data;
-			console.log(res.data);
-		} catch (err) {
-			console.error(err);
-			setError(err.message);
-		}
-	};
+	const fetchEventImages = useCallback(
+		async (eventID) => {
+			try {
+				if (!eventID) throw new Error(`Missing eventID`);
+				const res = await axios.get(`${base}/media/images/events/${eventID}`);
+				const data = res.data;
 
-	const fetchEventImages = async (eventID) => {
-		try {
-			if (!eventID) throw new Error(`Missing eventID`);
-			const res = await axios.get(`${base}/media/images/events/${eventID}`);
-			const data = res.data;
-
-			return Array.isArray(data)
-				? data.map((img) => ({
-						url: img.photoURL || img.url,
-						isThumbnail: img.isThumbnail === 1 || img.isThumbnail === true,
-				  }))
-				: [];
-		} catch (err) {
-			console.error(`Error fetching event images:`, err);
-			setError(err.message);
-			return [];
-		}
-	};
+				return Array.isArray(data)
+					? data.map((img) => ({
+							url: img.photoURL || img.url,
+							isThumbnail: img.isThumbnail === 1 || img.isThumbnail === true,
+						}))
+					: [];
+			} catch (err) {
+				console.error(`Error fetching event images:`, err);
+				setError(err.message);
+				throw err;
+			}
+		},
+		[base],
+	);
 
 	const uploadEventImage = async (file, eventID) => {
 		try {
@@ -110,11 +117,12 @@ export const EventsProvider = ({ children }) => {
 				withCredentials: true,
 			});
 			setEvents((prevEvents) =>
-				prevEvents.map((event) => (event.id === eventId ? { ...event, ...updatedData } : event))
+				prevEvents.map((event) => (event.id === eventId ? { ...event, ...updatedData } : event)),
 			);
 		} catch (err) {
 			console.error(err);
 			setError(err.message);
+			throw err;
 		}
 	};
 
@@ -124,7 +132,7 @@ export const EventsProvider = ({ children }) => {
 			setEvents((prevEvents) => prevEvents.filter((event) => event.id !== eventId));
 		} catch (err) {
 			console.error(err);
-			setError(err.message);
+			throw err;
 		}
 	};
 
@@ -164,12 +172,12 @@ export const EventsProvider = ({ children }) => {
 	const toggleEventFeatured = async (eventId, isFeatured) => {
 		try {
 			setEvents((prevEvents) =>
-				prevEvents.map((event) => (event.id === eventId ? { ...event, isFeatured } : event))
+				prevEvents.map((event) => (event.id === eventId ? { ...event, isFeatured } : event)),
 			);
 			await axios.put(
 				`${base}/admin/events/update/${eventId}`,
 				{ isFeatured },
-				{ withCredentials: true }
+				{ withCredentials: true },
 			);
 		} catch (err) {
 			console.error(err);
@@ -182,13 +190,13 @@ export const EventsProvider = ({ children }) => {
 			const res = await axios.post(
 				`${base}/admin/events/dates/new`,
 				{ eventID, date, isCancelled },
-				{ withCredentials: true }
+				{ withCredentials: true },
 			);
 			return res.data;
 		} catch (err) {
 			console.error('Error in createEventDate:', err.message);
 			setError(err.message);
-			return null;
+			throw err;
 		}
 	};
 
@@ -197,11 +205,12 @@ export const EventsProvider = ({ children }) => {
 			await axios.put(
 				`${base}/admin/events/dates/update/${eventDateID}`,
 				{ date, isCancelled },
-				{ withCredentials: true }
+				{ withCredentials: true },
 			);
 		} catch (err) {
 			console.error(err);
 			setError(err.message);
+			throw err;
 		}
 	};
 
@@ -212,7 +221,7 @@ export const EventsProvider = ({ children }) => {
 			});
 		} catch (err) {
 			console.error(err);
-			setError(err.message);
+			throw err;
 		}
 	};
 
@@ -221,12 +230,13 @@ export const EventsProvider = ({ children }) => {
 			const res = await axios.post(
 				`${base}/admin/events/times/new`,
 				{ eventDateID, startTime, endTime },
-				{ withCredentials: true }
+				{ withCredentials: true },
 			);
 			return res.data;
 		} catch (err) {
 			console.error(err);
 			setError(err.message);
+			throw err;
 		}
 	};
 
@@ -235,7 +245,7 @@ export const EventsProvider = ({ children }) => {
 			await axios.put(
 				`${base}/admin/events/times/update/${eventTimeID}`,
 				{ time },
-				{ withCredentials: true }
+				{ withCredentials: true },
 			);
 		} catch (err) {
 			console.error(err);
@@ -251,6 +261,7 @@ export const EventsProvider = ({ children }) => {
 		} catch (err) {
 			console.error(err);
 			setError(err.message);
+			throw err;
 		}
 	};
 
@@ -259,10 +270,11 @@ export const EventsProvider = ({ children }) => {
 			await axios.put(
 				`${base}/admin/events/${eventID}/thumbnail`,
 				{ filename },
-				{ withCredentials: true }
+				{ withCredentials: true },
 			);
 		} catch (err) {
 			console.error('Error setting thumbnail:', err);
+			throw err;
 		}
 	};
 
@@ -296,7 +308,6 @@ export const EventsProvider = ({ children }) => {
 				events,
 				loading,
 				error,
-				eventDates,
 				fetchEventById,
 				fetchEventDatesById,
 				fetchEventTimesByDateId,

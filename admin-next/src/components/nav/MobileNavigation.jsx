@@ -1,4 +1,5 @@
 'use client';
+import { useDialog } from '@/contexts/DialogContext';
 
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
@@ -7,8 +8,8 @@ import { FaUserCircle } from 'react-icons/fa';
 import { useAuth } from '@/contexts/AuthContext';
 import Image from 'next/image';
 
-function MobileNavigation() {
-	const [open, setOpen] = useState(false);
+function MobileNavigation({ open, setOpen }) {
+	const { confirmAction } = useDialog();
 	const [visibleHeight, setVisibleHeight] = useState(0);
 
 	const { isAuthenticated, logout, user } = useAuth();
@@ -36,8 +37,8 @@ function MobileNavigation() {
 		};
 	}, []);
 
-	const handleLogoutClick = () => {
-		const confirmed = window.confirm('Are you sure you want to log out?');
+	const handleLogoutClick = async () => {
+		const confirmed = await confirmAction('Are you sure you want to log out?');
 		if (confirmed) {
 			setOpen(false);
 			logout();
@@ -86,7 +87,7 @@ function MobileNavigation() {
 
 			{/* Slide-out Fullscreen Nav */}
 			<div
-				style={{ height: `${visibleHeight - 80}px` }}
+				style={{ height: `${visibleHeight - 128}px` }}
 				className={`fixed bottom-0 left-0 w-screen -z-10 bg-darkred text-bkg transform ${
 					open ? 'translate-x-0' : '-translate-x-full'
 				} transition-transform duration-300 ease-in-out px-6 py-8 flex flex-col justify-between`}>
@@ -140,7 +141,7 @@ function MobileNavigation() {
 							<div className='flex justify-between items-center'>
 								<button
 									onClick={() => handleCloseAndNavigate('/manage/account')}
-									className='flex items-center space-x-2 text-xl font-dm'>
+									className='flex items-center space-x-2 text-xl font-dm text-accent'>
 									<FaUserCircle size={24} />
 									<span>{user.username}</span>
 								</button>

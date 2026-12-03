@@ -19,7 +19,6 @@ export default function SelectJoinUsImage({ joinUsSermonImageURL = '', onChangeI
 	const uploadHandler = async (file) => {
 		const uploadedPath = await uploadHeaderImage(file);
 		if (uploadedPath) {
-			setAvailableUploads((prev) => [...prev, { filePath: uploadedPath }]);
 			return uploadedPath;
 		}
 		return null;

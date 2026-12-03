@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import SelectImageDropdown from './SelectImageDropdown';
 
 export default function SelectImageSingle({
@@ -11,23 +11,12 @@ export default function SelectImageSingle({
 	customUploadFunction,
 	folderFilter = `${process.env.NEXT_PUBLIC_API_BASE_URL}/media/images`,
 }) {
-	const [imageFile, setImageFile] = useState(null);
 	const [uploadError, setUploadError] = useState('');
-
-	useEffect(() => {
-		if (imageFile) handleUpload();
-	}, [imageFile]);
-
-	const handleFileSelect = (file) => {
-		if (file) {
-			setUploadError('');
-			setImageFile(file);
-		}
-	};
-
-	const handleUpload = async () => {
-		if (!imageFile) return;
-
+	const [uploading, setUploading] = useState(false);
+	const handleFileSelect = async (imageFile) => {
+		if (!imageFile || uploading) return;
+		setUploading(true);
+		setUploadError('');
 		try {
 			let uploadedPath = null;
 
@@ -38,6 +27,7 @@ export default function SelectImageSingle({
 				formData.append('image', imageFile);
 				const res = await fetch(uploadEndpoint, {
 					method: 'POST',
+					credentials: 'include',
 					body: formData,
 				});
 				const data = await res.json();
@@ -46,18 +36,22 @@ export default function SelectImageSingle({
 
 			if (uploadedPath) {
 				setAvailableUploads((prev) => {
-					const exists = prev.some(
-						(item) => (typeof item === 'string' ? item : item.filePath) === uploadedPath
-					);
-					return exists ? prev : [...prev, { filePath: uploadedPath }];
+					return [
+						{ filePath: uploadedPath },
+						...prev.filter(
+							(item) => (typeof item === 'string' ? item : item.filePath) !== uploadedPath,
+						),
+					];
 				});
 
-				onChangeImage({ url: uploadedPath, active: false });
-				setImageFile(null);
+				return uploadedPath;
 			}
+			throw new Error('Image upload failed. Please try again.');
 		} catch (err) {
 			console.error(`Error uploading ${label.toLowerCase()}:`, err);
 			setUploadError(err.message);
+		} finally {
+			setUploading(false);
 		}
 	};
 
@@ -67,18 +61,20 @@ export default function SelectImageSingle({
 				`${process.env.NEXT_PUBLIC_API_BASE_URL}/admin/media/images/${filename}`,
 				{
 					method: 'DELETE',
-				}
+					credentials: 'include',
+				},
 			);
 			if (!response.ok) throw new Error('Failed to delete image');
 			setAvailableUploads((prev) =>
 				prev.filter((item) => {
 					const path = typeof item === 'string' ? item : item.filePath;
 					return path.split('/').pop() !== filename;
-				})
+				}),
 			);
-			if (image.url.includes(filename)) onChangeImage({ url: '', active: false });
+			if (image.url?.split('/').pop() === filename) onChangeImage({ url: '', active: false });
 		} catch (error) {
 			console.error('Error deleting image:', error);
+			setUploadError(error.message || 'Could not delete image.');
 		}
 	};
 

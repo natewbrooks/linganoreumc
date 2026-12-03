@@ -1,4 +1,7 @@
 'use client';
+import useFormHistory from '@/hooks/useFormHistory';
+import EditToolbar from '@/components/ui/EditToolbar';
+import { useDialog } from '@/contexts/DialogContext';
 import React, { useState, useEffect } from 'react';
 import { useGeneralSettings } from '@/contexts/GeneralSettingsContext';
 import TextInput from '@/components/ui/TextInput';
@@ -6,12 +9,15 @@ import SocialMediaLinks from '@/components/general/socialmedia/SocialMediaLinks'
 // import SkewedSelectToggle from '../../components/ui/SkewedSelectToggle';
 
 function GeneralSettingsAdmin() {
+	const { showAlert } = useDialog();
 	const { generalSettings, loading, updateGeneralSettings } = useGeneralSettings();
 	const [settings, setSettings] = useState(null);
+	const [saving, setSaving] = useState(false);
+	const history = useFormHistory(settings, setSettings, Boolean(settings));
 
 	// Load settings from context into local state
 	useEffect(() => {
-		if (generalSettings) {
+		if (generalSettings && !settings) {
 			setSettings({
 				announcementBanner: {
 					enabled: generalSettings.announcementBanner?.enabled || false,
@@ -66,10 +72,20 @@ function GeneralSettingsAdmin() {
 	};
 
 	// Save settings
-	const saveSettings = () => {
-		if (!settings) return;
-		updateGeneralSettings(settings);
-		alert('Settings saved successfully.');
+	const saveSettings = async () => {
+		if (!settings || saving || !history.dirty) return;
+		setSaving(true);
+		try {
+			await updateGeneralSettings(settings);
+			history.markSaved(settings);
+			await showAlert('Settings saved successfully.');
+		} catch (error) {
+			await showAlert(
+				error.response?.data?.error || 'Could not save settings. Your edits are still here.',
+			);
+		} finally {
+			setSaving(false);
+		}
 	};
 
 	if (loading || !settings) {
@@ -81,8 +97,14 @@ function GeneralSettingsAdmin() {
 	}
 
 	return (
-		<div className='flex flex-col mb-12 px-2'>
-			<h2 className='font-dm text-2xl'>General Settings</h2>
+		<fieldset disabled={saving} className='flex flex-col pb-40 px-2'>
+			<EditToolbar
+				title='General Settings'
+				history={history}
+				saving={saving}
+				onSave={saveSettings}
+				saveLabel='Save Settings'
+			/>
 
 			<div className='flex flex-col space-y-8 pt-4'>
 				{/* Announcement Banner */}
@@ -174,11 +196,12 @@ function GeneralSettingsAdmin() {
 
 			{/* Save Button */}
 			<button
-				className='bg-red w-fit px-2 font-dm text-bkg'
+				className='bg-red w-fit self-center mx-auto mt-8 px-10 py-3 text-xl font-dm text-bkg disabled:opacity-50'
+				disabled={saving || !history.dirty}
 				onClick={saveSettings}>
 				Save Settings
 			</button>
-		</div>
+		</fieldset>
 	);
 }
 

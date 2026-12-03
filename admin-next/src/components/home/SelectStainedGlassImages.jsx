@@ -33,8 +33,6 @@ export default function SelectStainedGlassImages({
 	const uploadHandler = async (file) => {
 		const uploadedPath = await uploadStainedGlassImage(file);
 		if (uploadedPath) {
-			const newEntry = { filePath: uploadedPath };
-			setAvailableUploads((prev) => [...prev, newEntry]);
 			return uploadedPath;
 		}
 		return null;

@@ -90,8 +90,6 @@ export const resetUserPassword = async (req, res) => {
 
 // Self-service
 export const updateOwnPassword = async (req, res) => {
-	console.log('USER:', req.user);
-	console.log('BODY:', req.body);
 	const { currentPassword, newPassword } = req.body;
 	const userId = req.user.id || req.user.sub;
 

@@ -54,7 +54,7 @@ export const AuthProvider = ({ children }) => {
 			await axios.post(
 				`${process.env.NEXT_PUBLIC_API_BASE_URL}/admin/auth/login`,
 				{ username, password },
-				{ withCredentials: true }
+				{ withCredentials: true },
 			);
 
 			await checkAuth(); // Refresh auth state after login
@@ -72,7 +72,7 @@ export const AuthProvider = ({ children }) => {
 			await axios.post(
 				`${process.env.NEXT_PUBLIC_API_BASE_URL}/admin/auth/logout`,
 				{},
-				{ withCredentials: true }
+				{ withCredentials: true },
 			);
 			setIsAuthenticated(false);
 			setUser(null);
@@ -81,12 +81,25 @@ export const AuthProvider = ({ children }) => {
 		}
 	};
 
+	const resetUserPassword = async (id, password) => {
+		try {
+			const res = await axios.put(
+				`${process.env.NEXT_PUBLIC_API_BASE_URL}/admin/users/${id}/password`,
+				{ password },
+				{ withCredentials: true },
+			);
+			return { success: true, message: res.data.message };
+		} catch (err) {
+			return { success: false, error: err.response?.data?.error || 'Failed to reset password' };
+		}
+	};
+
 	const updateOwnPassword = async (currentPassword, newPassword) => {
 		try {
 			const res = await axios.put(
 				`${process.env.NEXT_PUBLIC_API_BASE_URL}/admin/users/self/password`,
 				{ currentPassword, newPassword },
-				{ withCredentials: true }
+				{ withCredentials: true },
 			);
 			return { success: true, message: res.data.message };
 		} catch (err) {
@@ -102,7 +115,7 @@ export const AuthProvider = ({ children }) => {
 			const res = await axios.put(
 				`${process.env.NEXT_PUBLIC_API_BASE_URL}/admin/users/self/username`,
 				{ username },
-				{ withCredentials: true }
+				{ withCredentials: true },
 			);
 			await checkAuth();
 			return { success: true, message: res.data.message };
@@ -130,6 +143,7 @@ export const AuthProvider = ({ children }) => {
 					login,
 					checkAuth,
 					logout,
+					resetUserPassword,
 					updateOwnPassword,
 					updateOwnUsername,
 				}}>

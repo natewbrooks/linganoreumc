@@ -3,6 +3,7 @@ export const dynamic = 'force-dynamic';
 import './globals.css';
 import ClientProviders from '@/contexts/ClientProviders';
 import Footer from '@/components/nav/Footer';
+import VisitorPresence from '@/contexts/VisitorPresence';
 import VisibilityRefresher from '@/contexts/VisibilityRefresher';
 import { preconnect, preload } from 'react-dom';
 import { DM_Serif_Text } from 'next/font/google';
@@ -37,6 +38,7 @@ export default async function RootLayout({ children }) {
 			className={dmSerif.variable}>
 			<body>
 				<VisibilityRefresher />
+				<VisitorPresence />
 				<ClientProviders
 					settings={settings}
 					eventsData={eventsData}
