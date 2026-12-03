@@ -93,6 +93,7 @@ body {
 }
 .entry-meta {
 	height: 24px;
+	min-width: min(12rem, 100%);
 	max-width: 100%;
 	overflow: hidden;
 	white-space: nowrap;
@@ -177,12 +178,9 @@ body {
 	z-index: -1;
 }
 .entry-list {
-	padding-right: 112px !important;
+	padding-right: 12px !important;
 }
-@media (max-width: 767px) {
-	.entry-list {
-		padding-right: 12px !important;
-	}
+@media (max-width: 1079px) {
 	.entry-list-row {
 		flex-wrap: wrap;
 	}

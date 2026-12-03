@@ -5,13 +5,15 @@ const assert = require('node:assert/strict');
 (async () => {
  const browser = await chromium.launch({headless: true, executablePath: process.env.CHROMIUM_PATH});
  try {
-  for (const [pagePath, failedPath, label] of [
+  for (const [pagePath, failedPath, label, failureType] of [
    ['/events', '/events/all', 'events'],
    ['/events', '/events/dates/1', 'events'],
    ['/events', '/events/times/1', 'events'],
    ['/sermons', '/sermons/all', 'sermons'],
    ['/events/1', '/events/1', 'this event'],
    ['/sermons/1', '/sermons/1', 'this sermon'],
+   ['/events', '/events/all', 'this page', 'render'],
+   ['/events', '/admin/auth/login', 'this page', 'root'],
   ]) {
    const page = await browser.newPage({viewport: {width: 390, height: 844}});
    const errors = [];
@@ -31,7 +33,9 @@ const assert = require('node:assert/strict');
      return route.continue();
     const path = url.pathname.replace(/^.*\/undefined/, '').replace(/\/$/, '');
     if (path === failedPath) {
-     if (failing) return route.fulfill({status: 500, json: {error: 'read ECONNRESET'}});
+     if (failing) return route.fulfill(failureType
+      ? {json: failureType === 'root' ? {user: {id: 1, username: {}, role: 'admin'}} : {}}
+      : {status: 500, json: {error: 'read ECONNRESET'}});
      recoveredRequests++;
     }
     let data = [];
@@ -53,7 +57,7 @@ const assert = require('node:assert/strict');
    assert.equal(await button.evaluate(el => el === document.activeElement), true);
    if (failedPath === '/events/all') await page.screenshot({path: '/tmp/linganore-load-error.png', fullPage: true});
    await Promise.all([
-    page.waitForResponse(response => new URL(response.url()).pathname.replace(/^.*\/undefined/, '').replace(/\/$/, '') === failedPath && response.status() === 500),
+    page.waitForResponse(response => new URL(response.url()).pathname.replace(/^.*\/undefined/, '').replace(/\/$/, '') === failedPath && response.status() === (failureType ? 200 : 500)),
     button.click(),
    ]);
    await alert.waitFor();

@@ -25,7 +25,7 @@ export default function LayoutWrapper({ children }) {
 				</div>
 			</div>
 
-			<div className={`flex flex-row overflow-hidden px-2`}>
+			<div className={`flex flex-row overflow-hidden min-[1080px]:overflow-visible px-2`}>
 				<div className={`justify-center flex w-full h-full`}>
 					<div className={`  w-full h-full max-w-[800px] 2xl:max-w-[1000px] px-4 mx-auto`}>
 						{children}
